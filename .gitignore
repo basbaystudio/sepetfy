@@ -1,0 +1,22 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# Gizli bilgiler: asla GitHub'a gönderilmez
+.env
+.env*.local
+.env.*
+!.env.example
+
+# Yerel veritabanı ve yedek dosyaları
+*.db
+*.sqlite
+*.sqlite3
+yedekler/
+backups/
+
+# Kayıtlar
+*.log
+.vercel
