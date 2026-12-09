@@ -49,6 +49,13 @@ herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı 
 - Plan: Sepetfy adında yeni Vercel projesi açılıp `sepetfy.dijispark.com` ona eklenecek. Belirli alt alan adı jokerden
   önceliklidir; DijiSpark'ta değişiklik gerekmez. DNS zaten Vercel'de olduğu için yeni DNS kaydı ve ek ücret gerekmez.
 
+### Vercel projesi (9 Aralık 2026)
+
+- Yeni proje: `sepetfy` (Basbay Studio ekibi), framework Next.js, bölge fra1, GitHub `basbaystudio/sepetfy` bağlı.
+- Alan adları: `sepetfy.dijispark.com` (doğrulandı) ve `sepetfy.vercel.app`.
+- DijiSpark projesi (`salon-asistan`) değiştirilmedi; alan adı listesi aynı kaldı.
+- Canlı yayın, kod `main` dalına geldiğinde başlar. O zamana kadar adres Vercel'in "yayın yok" sayfasını gösterir.
+
 ## Sıradaki
 
 Aşama 4 – E-posta API denetimi.
