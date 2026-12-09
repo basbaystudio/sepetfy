@@ -63,3 +63,13 @@ describe("yardımcılar", () => {
     expect(tekrarMi(100, 95)).toBe(false);
   });
 });
+
+import { siteIndirimiDegerlendir } from "../src/lib/fiyat";
+describe("siteIndirimiDegerlendir", () => {
+  const bugun = "2026-12-09";
+  it("geçmiş yoksa doğrulanmadı", () => expect(siteIndirimiDegerlendir([], bugun, 50, 0.15)).toBe("dogrulanmadi"));
+  it("hep aynı fiyattaysa şüpheli (eski fiyat şişirilmiş)", () =>
+    expect(siteIndirimiDegerlendir(gunler(bugun, Array(10).fill(100)), bugun, 100, 0.15)).toBe("supheli"));
+  it("biraz düşmüşse küçük", () => expect(siteIndirimiDegerlendir(gunler(bugun, Array(10).fill(100)), bugun, 92, 0.15)).toBe("kucuk"));
+  it("gerçekten düşmüşse doğrulandı", () => expect(siteIndirimiDegerlendir(gunler(bugun, Array(10).fill(100)), bugun, 70, 0.15)).toBe("dogrulandi"));
+});

@@ -105,3 +105,12 @@ Kullanıcı kararı: veri kaynağı (Amazon başvurusu / panelden elle giriş).
 - Fırsat hesabı: mağazanın üstü çizili fiyatı kullanılmaz; ürünün kendi son 30 gün günlük fiyatlarının medyanı ve en düşüğü esas alınır; en az 7 günlük geçmiş gerekir.
 - Kredi bedeli (arama başına): Trendyol 2, Hepsiburada 3, Amazon TR 1. Bakiye sorgusu ücretsiz.
 - Testler: 19 test (yerel ayrı test veritabanında, uydurma test yanıtlarıyla). Canlı ReefAPI testi henüz yapılmadı (bu ortamdan api.reefapi.com'a erişim yok); panelden "Bağlantıyı test et" ile yapılacak.
+
+## İki liste: site indirimi + doğrulanmış fırsat (9 Aralık 2026)
+
+- Kullanıcı ilk günden indirimli ürün görmek istedi. Sitenin gösterdiği eski fiyat (Trendyol `list_price`, Hepsiburada `original_price`, Amazon fırsatlarında `list_price`/`savings_pct`) artık kaydediliyor.
+- "🏷️ Sitede indirimde olanlar": sitenin dediği indirime göre (varsayılan en az %20). Etiketler: Doğrulandı / Gerçek düşüş az / Eski fiyat şişirilmiş olabilir / Henüz doğrulanmadı (kendi 30 günlük geçmişimize göre).
+- "💝 Doğrulanmış fırsatlar": değişmedi; yalnız kendi geçmişimize göre.
+- Hepsiburada aramaları artık "en çok indirimli" sırasıyla.
+- Amazon TR "Günün Fırsatları" (`amazon/v1/deals`, 1 kredi/tarama) varsayılan açık; ayarlardan kapatılabilir. Kategoriye bağlı değil.
+- Fırsat e-postası yalnızca doğrulanmış fırsatları gönderir.

@@ -42,10 +42,15 @@ export type TaramaAyarlari = {
   taramaKrediSiniri: number;
   /** Bulunan fırsatlar e-postayla gönderilsin mi (varsayılan kapalı) */
   firsatEpostasi: boolean;
+  /** "Sitede indirimde" listesine girmek için sitenin gösterdiği en az indirim (0.2 = %20) */
+  siteIndirimEsigi: number;
+  /** Her taramada Amazon TR "Günün Fırsatları" da çekilsin mi (1 kredi) */
+  amazonFirsatlari: boolean;
 };
 
 export const VARSAYILAN_TARAMA: TaramaAyarlari = {
   gunlukTarama: 0, gunlukPaylasim: 5, enAzIndirim: 0.15, taramaKrediSiniri: 40, firsatEpostasi: false,
+  siteIndirimEsigi: 0.2, amazonFirsatlari: true,
 };
 
 export const SINIRLAR = {
@@ -53,6 +58,7 @@ export const SINIRLAR = {
   gunlukPaylasim: { min: 1, max: 50 },
   enAzIndirim: { min: 0.05, max: 0.8 },
   taramaKrediSiniri: { min: 1, max: 500 },
+  siteIndirimEsigi: { min: 0.05, max: 0.9 },
 } as const;
 
 export async function taramaAyarlari(): Promise<TaramaAyarlari> {

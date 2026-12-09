@@ -115,8 +115,11 @@ export async function taramaAyarKaydetAction(form: FormData) {
   if (!(gunlukPaylasim >= SINIRLAR.gunlukPaylasim.min && gunlukPaylasim <= SINIRLAR.gunlukPaylasim.max)) git("Günlük paylaşım 1–50 arası olmalı.", "hata");
   if (!(enAzIndirim >= SINIRLAR.enAzIndirim.min && enAzIndirim <= SINIRLAR.enAzIndirim.max)) git("En az indirim %5–%80 arası olmalı.", "hata");
   if (!(taramaKrediSiniri >= SINIRLAR.taramaKrediSiniri.min && taramaKrediSiniri <= SINIRLAR.taramaKrediSiniri.max)) git("Kredi sınırı 1–500 arası olmalı.", "hata");
+  const siteIndirimEsigi = sayi("siteIndirimEsigi") / 100;
+  if (!(siteIndirimEsigi >= SINIRLAR.siteIndirimEsigi.min && siteIndirimEsigi <= SINIRLAR.siteIndirimEsigi.max)) git("Site indirimi eşiği %5–%90 arası olmalı.", "hata");
   const firsatEpostasi = form.get("firsatEpostasi") === "on";
-  await ayarYaz("tarama_ayarlari", JSON.stringify({ gunlukTarama, gunlukPaylasim, enAzIndirim, taramaKrediSiniri, firsatEpostasi }));
+  const amazonFirsatlari = form.get("amazonFirsatlari") === "on";
+  await ayarYaz("tarama_ayarlari", JSON.stringify({ gunlukTarama, gunlukPaylasim, enAzIndirim, taramaKrediSiniri, firsatEpostasi, siteIndirimEsigi, amazonFirsatlari }));
   revalidatePath("/");
   git("Tarama ayarları kaydedildi.", "ok");
 }
@@ -125,11 +128,12 @@ export async function taramaAyarKaydetAction(form: FormData) {
 export async function simdiTaraAction() {
   await girisGerekli();
   if (!kaziyiciAnahtariVar()) git("ReefAPI anahtarı (SCRAPPER_API_KEY) Vercel'de tanımlı değil.", "hata");
-  const plan = isleriPlanla(await kategoriler(), (await taramaAyarlari()).taramaKrediSiniri);
+  const ta = await taramaAyarlari();
+  const plan = isleriPlanla(await kategoriler(), ta.taramaKrediSiniri, ta.amazonFirsatlari);
   if (!plan.secilen.length)
     git(plan.tumKredi > 0
       ? "Kredi sınırı en ucuz aramaya bile yetmiyor. Tarama ayarlarından kredi sınırını artır."
-      : "Taranacak tür yok. Ürün türleri bölümünde bir türün “➕ Taramaya ekle” düğmesine bas.", "hata");
+      : "Taranacak bir şey yok. Bir türde “➕ Taramaya ekle”ye bas ya da ayarlardan Amazon Günün Fırsatları’nı aç.", "hata");
   const son = Number(await ayarOku("son_elle_tarama")) || 0;
   if (Date.now() - son < 60_000) git("Lütfen 1 dakika bekleyip tekrar deneyin.", "hata");
   await ayarYaz("son_elle_tarama", String(Date.now()));

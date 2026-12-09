@@ -2,8 +2,8 @@ import "server-only";
 import { bildirimAyarlari, taramaAyarlari } from "./ayarlar";
 import { sorgu } from "./db";
 import { epostaAnahtariVar, epostaGonder } from "./eposta";
-import { firsatKontrol, tekrarMi, type GunFiyat } from "./fiyat";
-import { ara, ARAMA_KREDISI, PLATFORM_ADI, PLATFORMLAR, ReefHatasi, type BulunanUrun, type Platform } from "./reefapi";
+import { firsatKontrol, siteIndirimiDegerlendir, tekrarMi, type GunFiyat, type SiteIndirimDurumu } from "./fiyat";
+import { amazonGununFirsatlari, ara, ARAMA_KREDISI, PLATFORM_ADI, PLATFORMLAR, ReefHatasi, type BulunanUrun, type Platform } from "./reefapi";
 
 export const bugunIstanbul = (t = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(t);
 
@@ -13,11 +13,14 @@ export async function kategoriler(): Promise<Kategori[]> {
   return sorgu<Kategori>("SELECT id, ad, aramalar, platformlar, aktif FROM kategoriler ORDER BY id");
 }
 
-type Is = { kategoriId: number; sorgu: string; platform: Platform };
+type Is = { kategoriId: number | null; sorgu: string; platform: Platform; amazonFirsat?: boolean };
+
+export const AMAZON_FIRSAT_ADI = "Günün Fırsatları";
 
 /** Etkin kategorilerden yapılacak aramaları ve kredi bedelini çıkarır */
-export function isleriPlanla(liste: Kategori[], krediSiniri: number) {
+export function isleriPlanla(liste: Kategori[], krediSiniri: number, amazonFirsatlari = false) {
   const hepsi: Is[] = [];
+  if (amazonFirsatlari) hepsi.push({ kategoriId: null, sorgu: AMAZON_FIRSAT_ADI, platform: "amazon", amazonFirsat: true });
   for (const k of liste.filter((k) => k.aktif))
     for (const q of k.aramalar)
       for (const p of k.platformlar.filter((p): p is Platform => (PLATFORMLAR as readonly string[]).includes(p)))
@@ -48,10 +51,10 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
 
   const notlar: string[] = [];
   let cagri = 0, kredi = 0, firsatSayisi = 0;
-  const bulunan = new Map<string, BulunanUrun & { kategoriId: number }>();
+  const bulunan = new Map<string, BulunanUrun & { kategoriId: number | null }>();
   try {
     const ayar = await taramaAyarlari();
-    const plan = isleriPlanla(await kategoriler(), ayar.taramaKrediSiniri);
+    const plan = isleriPlanla(await kategoriler(), ayar.taramaKrediSiniri, ayar.amazonFirsatlari);
     if (!plan.secilen.length) throw new ReefHatasi("IS_YOK", "Etkin kategori ya da arama kelimesi yok.");
     if (plan.atlanan) notlar.push(`Kredi sınırı nedeniyle ${plan.atlanan} arama atlandı.`);
     await sorgu("UPDATE taramalar SET toplam_arama=$2 WHERE id=$1", [taramaId, plan.secilen.length]);
@@ -71,12 +74,13 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
         await ilerleme(`${PLATFORM_ADI[is.platform]}: “${is.sorgu}”`);
         for (let deneme = 0; deneme < 2; deneme++) {
           try {
-            const { urunler } = await ara(is.platform, is.sorgu);
+            const { urunler } = is.amazonFirsat ? await amazonGununFirsatlari() : await ara(is.platform, is.sorgu);
             cagri++; kredi += ARAMA_KREDISI[is.platform];
             for (const u of urunler) {
               const k = `${u.platform}:${u.disId}`;
               const onceki = bulunan.get(k);
-              if (!onceki || u.fiyat < onceki.fiyat) bulunan.set(k, { ...u, kategoriId: is.kategoriId });
+              if (!onceki || u.fiyat < onceki.fiyat) bulunan.set(k, { ...u, kategoriId: is.kategoriId ?? onceki?.kategoriId ?? null });
+              else if (onceki.kategoriId == null && is.kategoriId != null) onceki.kategoriId = is.kategoriId;
             }
             biten.add(is.platform);
             await ilerleme(null);
@@ -125,17 +129,17 @@ async function bitir(id: number, durum: string, cagri: number, kredi: number, ur
 }
 
 /** Ürünleri ekler/günceller ve fiyatı geçmişe yazar; ürün kimliklerini döner */
-async function kaydet(urunler: (BulunanUrun & { kategoriId: number })[]): Promise<{ id: number; fiyat: number }[]> {
+async function kaydet(urunler: (BulunanUrun & { kategoriId: number | null })[]): Promise<{ id: number; fiyat: number }[]> {
   const sonuc: { id: number; fiyat: number }[] = [];
   for (const u of urunler) {
     const [{ id }] = await sorgu<{ id: number }>(
       `INSERT INTO urunler (platform, dis_id, baslik, marka, url, gorsel, kategori_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (platform, dis_id) DO UPDATE SET baslik=EXCLUDED.baslik, marka=EXCLUDED.marka, url=EXCLUDED.url,
-         gorsel=COALESCE(EXCLUDED.gorsel, urunler.gorsel), kategori_id=EXCLUDED.kategori_id, son_gorulme=now()
+         gorsel=COALESCE(EXCLUDED.gorsel, urunler.gorsel), kategori_id=COALESCE(EXCLUDED.kategori_id, urunler.kategori_id), son_gorulme=now()
        RETURNING id`,
       [u.platform, u.disId, u.baslik, u.marka, u.url, u.gorsel, u.kategoriId],
     );
-    await sorgu("INSERT INTO fiyatlar (urun_id, fiyat) VALUES ($1, $2)", [id, u.fiyat]);
+    await sorgu("INSERT INTO fiyatlar (urun_id, fiyat, liste_fiyati) VALUES ($1, $2, $3)", [id, u.fiyat, u.listeFiyati]);
     sonuc.push({ id: Number(id), fiyat: u.fiyat });
   }
   return sonuc;
@@ -252,4 +256,35 @@ export async function sonTaramaDurumu(): Promise<TaramaDurumu | null> {
     `SELECT id, durum, baslangic, bitis, toplam_arama, cagri_sayisi, hata_sayisi, urun_sayisi, harcanan_kredi, firsat_sayisi, su_an, siteler
      FROM taramalar ORDER BY baslangic DESC LIMIT 1`);
   return t ?? null;
+}
+
+export type SiteIndirimi = {
+  urun_id: number; baslik: string; platform: Platform; url: string; kategori: string | null; amazon_firsati: boolean;
+  fiyat: number; liste_fiyati: number; site_indirimi: number; durum: SiteIndirimDurumu;
+};
+
+/** Bugün sitede indirimli görünen ürünler (sitenin kendi eski fiyatına göre), kendi geçmişimizle işaretlenmiş */
+export async function bugununSiteIndirimleri(esik: number, enAzIndirim: number, limit = 40): Promise<SiteIndirimi[]> {
+  const bugun = bugunIstanbul();
+  const satirlar = await sorgu<{ urun_id: string; baslik: string; platform: Platform; url: string; kategori: string | null; fiyat: string; liste_fiyati: string }>(
+    `SELECT DISTINCT ON (f.urun_id) f.urun_id, u.baslik, u.platform, u.url, k.ad AS kategori, f.fiyat, f.liste_fiyati
+     FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id LEFT JOIN kategoriler k ON k.id = u.kategori_id
+     WHERE (f.zaman AT TIME ZONE 'Europe/Istanbul')::date = $1::date
+     ORDER BY f.urun_id, f.zaman DESC`,
+    [bugun],
+  );
+  const adaylar = satirlar
+    .filter((s) => s.liste_fiyati != null)
+    .map((s) => ({ ...s, urun_id: Number(s.urun_id), fiyat: Number(s.fiyat), liste_fiyati: Number(s.liste_fiyati) }))
+    .map((s) => ({ ...s, site_indirimi: 1 - s.fiyat / s.liste_fiyati }))
+    .filter((s) => s.site_indirimi >= esik && s.site_indirimi < 0.95)
+    .sort((a, b) => b.site_indirimi - a.site_indirimi)
+    .slice(0, limit);
+  if (!adaylar.length) return [];
+  const gecmis = await gunlukGecmis(adaylar.map((a) => a.urun_id));
+  return adaylar.map((a) => ({
+    ...a,
+    amazon_firsati: a.platform === "amazon" && !a.kategori,
+    durum: siteIndirimiDegerlendir(gecmis.get(a.urun_id) ?? [], bugun, a.fiyat, enAzIndirim),
+  }));
 }

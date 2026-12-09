@@ -46,6 +46,8 @@ describe.skipIf(!yerel)("tarama (yerel test veritabanı)", () => {
     const k = await m.kategoriler();
     expect(k.map((x) => x.ad)).toEqual(["Teknoloji", "Züccaciye", "Ev Tekstili"]);
     expect(k.every((x) => !x.aktif)).toBe(true);
+    expect((await ayar.taramaAyarlari()).amazonFirsatlari).toBe(true); // varsayılan açık
+    await ayar.ayarYaz("tarama_ayarlari", JSON.stringify({ amazonFirsatlari: false }));
     const s = await m.taramaYap("panel");
     expect(s.tamam).toBe(false);
     expect(cagrilar).toHaveLength(0);
@@ -77,6 +79,26 @@ describe.skipIf(!yerel)("tarama (yerel test veritabanı)", () => {
     expect(f[0].paylasildi).toBe(false);           // e-posta ayarı kapalı → gönderilmez
     const s2 = await m.taramaYap("panel");
     expect(s2.mesaj).toContain("0 yeni fırsat");
+  });
+
+  it("site indirimi listesi ve Amazon Günün Fırsatları", async () => {
+    await ayar.ayarYaz("tarama_ayarlari", JSON.stringify({ amazonFirsatlari: true, siteIndirimEsigi: 0.2 }));
+    cevap = (yol) => yol === "/amazon/v1/deals"
+      ? { json: { ok: true, data: { items: [
+          { asin: "TESTASIN01", title: "TEST Amazon fırsatı", price: 600, list_price: 1000, url: "https://www.amazon.com.tr/dp/TESTASIN01" },
+          { asin: "TESTASIN02", title: "TEST yüzde ile", price: 750, savings_pct: 25, url: "https://www.amazon.com.tr/dp/TESTASIN02" },
+        ] } } }
+      : tyCevap(70);
+    const s = await m.taramaYap("panel");
+    expect(s.tamam).toBe(true);
+    expect(cagrilar).toEqual(expect.arrayContaining(["/amazon/v1/deals", "/trendyol/v1/search"]));
+    const liste = await m.bugununSiteIndirimleri(0.2, 0.15);
+    const bul = (b: string) => liste.find((x) => x.baslik === b)!;
+    expect(bul("TEST Amazon fırsatı")).toMatchObject({ site_indirimi: 0.4, amazon_firsati: true, durum: "dogrulanmadi" });
+    expect(bul("TEST yüzde ile").liste_fiyati).toBe(1000);
+    // Trendyol ürünü: site %67 indirim diyor (liste 210), kendi geçmişimize göre de 100 → 70: doğrulandı
+    expect(bul("TEST Kulaklık")).toMatchObject({ durum: "dogrulandi" });
+    await ayar.ayarYaz("tarama_ayarlari", JSON.stringify({ amazonFirsatlari: false }));
   });
 
   it("kredi bitince durur ve hatayı kaydeder", async () => {

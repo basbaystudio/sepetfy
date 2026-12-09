@@ -3,7 +3,8 @@ import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@/lib/reefapi";
-import { bugununFirsatlari, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
+import { bugununFirsatlari, bugununSiteIndirimleri, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
+import type { SiteIndirimDurumu } from "@/lib/fiyat";
 import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
@@ -17,6 +18,12 @@ export const maxDuration = 60; // "Şimdi tara" bu sayfanın sunucu işlevinde �
 const tl = (n: number | string) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(Number(n));
 const zaman = (t: Date | string) => new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date(t));
 const TARAMA_ADI: Record<number, string> = { 0: "Kapalı (sadece “Şimdi tara”)", 1: "Günde 1 kez", 2: "Günde 2 kez", 3: "Günde 3 kez", 4: "Günde 4 kez", 6: "Günde 6 kez" };
+const SITE_DURUM: Record<SiteIndirimDurumu, { yazi: string; arka: string; renk: string }> = {
+  dogrulandi: { yazi: "✅ Doğrulandı", arka: "#e6f7ec", renk: "#2f7a4f" },
+  kucuk: { yazi: "🔸 Gerçek düşüş az", arka: "#fff4e0", renk: "#9a5b00" },
+  supheli: { yazi: "⚠️ Eski fiyat şişirilmiş olabilir", arka: "#fff0f1", renk: "#b4233f" },
+  dogrulanmadi: { yazi: "⏳ Henüz doğrulanmadı", arka: "#f3eef1", renk: "#8f7684" },
+};
 const DURUM_ADI: Record<string, string> = { tamam: "✅ Tamam", hata: "⚠️ Hata", calisiyor: "⏳ Çalışıyor", "yarida-kaldi": "⏸️ Yarıda kaldı" };
 
 type Tarama = { id: number; baslangic: Date; tetikleyen: string; durum: string; cagri_sayisi: number; harcanan_kredi: number; urun_sayisi: number; firsat_sayisi: number; notlar: string | null };
@@ -35,7 +42,8 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
   const anahtarVar = epostaAnahtariVar();
   const kaziyiciVar = kaziyiciAnahtariVar();
   const gonderenAdres = ayar.gonderen.match(/<([^>]+)>/)?.[1] ?? ayar.gonderen;
-  const plan = isleriPlanla(liste, tarama.taramaKrediSiniri);
+  const plan = isleriPlanla(liste, tarama.taramaKrediSiniri, tarama.amazonFirsatlari);
+  const siteIndirimleri = await bugununSiteIndirimleri(tarama.siteIndirimEsigi, tarama.enAzIndirim);
   const sonKredi = sonKrediHam ? (JSON.parse(sonKrediHam) as { kalan: number | null; zaman: number }) : null;
   const veriGunu = Number(sayac[0]?.gun ?? 0);
   const aylikTahmin = plan.tahminiKredi * Math.max(tarama.gunlukTarama, 0) * 30;
@@ -55,7 +63,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       <section style={{ ...kart, background: "linear-gradient(135deg, #fff 0%, #fff0f6 100%)" }}>
         <h2 style={baslik2}>✨ Tarama</h2>
         <p style={aciklama}>
-          Seçtiğin kategorilerdeki arama kelimeleri, seçtiğin pazaryerlerinde (en çok satanlar, ilk sayfa) taranır; tüm site taranmaz.
+          Seçtiğin türlerdeki arama kelimeleri, seçtiğin pazaryerlerinde ilk sayfadan taranır (Trendyol: en çok satanlar, Hepsiburada: en çok indirimliler, Amazon: popüler){tarama.amazonFirsatlari ? " + Amazon Günün Fırsatları" : ""}; tüm site taranmaz.
           Bu tarama yaklaşık <strong>{plan.tahminiKredi} kredi</strong> harcar
           ({plan.secilen.length} arama{plan.atlanan ? `, kredi sınırı yüzünden ${plan.atlanan} arama atlanır` : ""}).
         </p>
@@ -83,9 +91,45 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         </ul>
       </section>
 
+      {/* ---------- Sitede indirimde ---------- */}
+      <section style={kart}>
+        <h2 style={baslik2}>🏷️ Sitede indirimde olanlar</h2>
+        <p style={aciklama}>
+          Bugünkü taramada sitenin kendi üstü çizili fiyatına göre en az %{Math.round(tarama.siteIndirimEsigi * 100)} indirimli görünen ürünler.
+          Bu indirimi site söylüyor; biz fiyat geçmişi biriktikçe doğruluyoruz (etiketlere bak).
+        </p>
+        {siteIndirimleri.length === 0 ? (
+          <p style={{ ...aciklama, background: renk.lilaAcik, padding: 14, borderRadius: 14, margin: 0 }}>
+            Bugün henüz indirimli ürün yok. “Şimdi tara”ya basınca burada görünür.
+          </p>
+        ) : (
+          <ol style={{ paddingLeft: 20, margin: 0 }}>
+            {siteIndirimleri.map((f) => {
+              const d = SITE_DURUM[f.durum];
+              return (
+                <li key={f.urun_id} style={{ padding: "8px 0", borderBottom: `1px dashed ${renk.cizgi}` }}>
+                  <a href={f.url} target="_blank" rel="noopener noreferrer" style={{ color: renk.yazi, fontWeight: 600 }}>{f.baslik}</a>
+                  <div style={{ fontSize: 14, color: renk.soluk, marginTop: 4 }}>
+                    <span style={etiket}>{PLATFORM_ADI[f.platform]}</span>
+                    {f.kategori && <span style={{ ...etiket, background: renk.lilaAcik, color: "#6d4fc2" }}>{f.kategori}</span>}
+                    {f.amazon_firsati && <span style={{ ...etiket, background: "#fff4e0", color: "#9a5b00" }}>Günün Fırsatı</span>}
+                    <span style={{ ...etiket, background: d.arka, color: d.renk }}>{d.yazi}</span>
+                  </div>
+                  <div style={{ fontSize: 14, marginTop: 2 }}>
+                    <strong style={{ color: renk.pembe }}>{tl(f.fiyat)}</strong>{" "}
+                    <span style={{ textDecoration: "line-through", color: renk.soluk }}>{tl(f.liste_fiyati)}</span>{" "}
+                    · site indirimi %{Math.round(f.site_indirimi * 100)}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
       {/* ---------- Fırsatlar ---------- */}
       <section style={kart}>
-        <h2 style={baslik2}>💝 Bugünün fırsatları</h2>
+        <h2 style={baslik2}>💝 Doğrulanmış fırsatlar</h2>
         <p style={aciklama}>
           Fırsat = bugünkü fiyat, ürünün <strong>son 30 gündeki kendi fiyatlarının</strong> ortasından en az %{Math.round(tarama.enAzIndirim * 100)} düşük
           ve son 30 günün en düşüğü. Mağazanın üstü çizili fiyatına bakılmaz. Günde en iyi {tarama.gunlukPaylasim} tanesi paylaşılır.
@@ -143,6 +187,13 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           <Alan ad="taramaKrediSiniri" baslik="Bir taramada en fazla kaç kredi harcansın?">
             <input id="taramaKrediSiniri" name="taramaKrediSiniri" type="number" min={1} max={500} defaultValue={tarama.taramaKrediSiniri} style={girdi} />
           </Alan>
+          <Alan ad="siteIndirimEsigi" baslik="“Sitede indirimde” listesi için en az site indirimi (%)">
+            <input id="siteIndirimEsigi" name="siteIndirimEsigi" type="number" min={5} max={90} defaultValue={Math.round(tarama.siteIndirimEsigi * 100)} style={girdi} />
+          </Alan>
+          <label style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <input type="checkbox" name="amazonFirsatlari" defaultChecked={tarama.amazonFirsatlari} style={{ width: 20, height: 20, accentColor: renk.pembe }} />
+            <span>Her taramada Amazon TR “Günün Fırsatları”nı da getir <span style={{ color: renk.soluk, fontSize: 14 }}>(1 kredi, tüm kategoriler)</span></span>
+          </label>
           <label style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <input type="checkbox" name="firsatEpostasi" defaultChecked={tarama.firsatEpostasi} style={{ width: 20, height: 20, accentColor: renk.pembe }} />
             <span>Bulunan fırsatları e-postayla gönder <span style={{ color: renk.soluk, fontSize: 14 }}>(kapalıyken sadece burada görünür)</span></span>

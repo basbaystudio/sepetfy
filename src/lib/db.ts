@@ -85,6 +85,7 @@ async function kur(): Promise<void> {
     ALTER TABLE taramalar ADD COLUMN IF NOT EXISTS hata_sayisi int NOT NULL DEFAULT 0;
     ALTER TABLE taramalar ADD COLUMN IF NOT EXISTS su_an text;
     ALTER TABLE taramalar ADD COLUMN IF NOT EXISTS siteler text[] NOT NULL DEFAULT '{}';
+    ALTER TABLE fiyatlar ADD COLUMN IF NOT EXISTS liste_fiyati numeric(12,2);
     CREATE UNIQUE INDEX IF NOT EXISTS taramalar_tek_calisan ON taramalar ((true)) WHERE durum = 'calisiyor';
     CREATE TABLE IF NOT EXISTS firsatlar (
       id bigserial PRIMARY KEY,

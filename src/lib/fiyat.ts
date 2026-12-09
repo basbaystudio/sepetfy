@@ -67,3 +67,19 @@ export function tekrarMi(sonBildirilenFiyat: number | null, guncel: number): boo
   if (sonBildirilenFiyat == null) return false;
   return guncel > sonBildirilenFiyat * 0.97;
 }
+
+export type SiteIndirimDurumu = "dogrulandi" | "supheli" | "kucuk" | "dogrulanmadi";
+
+/**
+ * Sitenin gösterdiği indirimi kendi geçmişimizle karşılaştırır.
+ * - dogrulandi: kendi 30 günlük geçmişimize göre de gerçek fırsat
+ * - supheli: ürün son 30 günde zaten bu fiyattaydı/daha ucuzdu (eski fiyat şişirilmiş olabilir)
+ * - kucuk: gerçekten düşmüş ama sitenin dediği kadar değil
+ * - dogrulanmadi: karşılaştıracak yeterli geçmiş yok
+ */
+export function siteIndirimiDegerlendir(gecmis: GunFiyat[], bugun: string, guncel: number, enAzIndirim: number): SiteIndirimDurumu {
+  const k = firsatKontrol(gecmis, bugun, guncel, enAzIndirim);
+  if (k.durum === "yetersiz-veri") return "dogrulanmadi";
+  if (k.durum === "firsat") return "dogrulandi";
+  return k.indirimOrani < 0.03 ? "supheli" : "kucuk";
+}

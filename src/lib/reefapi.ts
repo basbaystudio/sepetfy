@@ -71,6 +71,8 @@ export async function krediDurumu(): Promise<KrediDurumu> {
 
 export type BulunanUrun = {
   platform: Platform; disId: string; baslik: string; marka: string | null; url: string; gorsel: string | null; fiyat: number;
+  /** Sitenin gösterdiği üstü çizili eski fiyat (yoksa null). Doğrulanmamış bilgidir. */
+  listeFiyati: number | null;
 };
 
 const tamUrl = (u: unknown, kok: string) => (typeof u === "string" && u ? (u.startsWith("http") ? u : kok + (u.startsWith("/") ? "" : "/") + u) : "");
@@ -78,28 +80,43 @@ const metin = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : nu
 
 /** Sonuç satırını ortak biçime çevirir. Fiyatı ya da kimliği olmayan satır atlanır (uydurma veri yok). */
 export function sonucuCevir(platform: Platform, r: Record<string, unknown>): BulunanUrun | null {
-  let disId: unknown, fiyat: number | null, url: string;
+  let disId: unknown, fiyat: number | null, url: string, liste: number | null;
   if (platform === "trendyol") {
     disId = r.content_id; fiyat = fiyatCoz(r.price_value) ?? fiyatCoz(r.price); url = tamUrl(r.url, "https://www.trendyol.com");
+    liste = fiyatCoz(r.list_price);
   } else if (platform === "hepsiburada") {
     disId = r.sku; fiyat = fiyatCoz(r.price); url = tamUrl(r.url, "https://www.hepsiburada.com");
+    liste = fiyatCoz(r.original_price);
   } else {
     disId = r.asin; fiyat = fiyatCoz(r.price); url = tamUrl(r.url, "https://www.amazon.com.tr");
     if (r.sponsored === true) return null; // reklam satırları sıralamayı bozar
+    liste = fiyatCoz(r.list_price);
+    const yuzde = typeof r.savings_pct === "number" ? r.savings_pct : Number(r.savings_pct);
+    if (liste == null && fiyat != null && yuzde > 0 && yuzde < 95) liste = Math.round((fiyat / (1 - yuzde / 100)) * 100) / 100;
   }
   const baslik = metin(r.title);
   if (disId == null || disId === "" || fiyat == null || !baslik || !url) return null;
-  return { platform, disId: String(disId), baslik, marka: metin(r.brand), url, gorsel: metin(r.image), fiyat };
+  // Eski fiyat ancak güncel fiyattan yüksekse anlamlıdır
+  const listeFiyati = liste != null && liste > fiyat * 1.001 ? liste : null;
+  return { platform, disId: String(disId), baslik, marka: metin(r.brand), url, gorsel: metin(r.image), fiyat, listeFiyati };
 }
 
 /** Anahtar kelimeyle tek sayfa arama (en çok satanlar). */
 export async function ara(platform: Platform, sorgu: string): Promise<{ urunler: BulunanUrun[]; kredi: number | null }> {
   const govde =
     platform === "trendyol" ? { query: sorgu, sort: "best_seller", page: 1, max_pages: 1 }
-    : platform === "hepsiburada" ? { query: sorgu, sort: "best_seller", page: 1 }
+    : platform === "hepsiburada" ? { query: sorgu, sort: "discount", page: 1 }
     : { query: sorgu, marketplace: "com.tr", sort: "exact-aware-popularity-rank", page: 1 };
   const { data, kredi } = await istek(`/${platform}/v1/search`, govde);
   const satirlar = ((data as { results?: unknown })?.results ?? []) as Record<string, unknown>[];
   const urunler = Array.isArray(satirlar) ? satirlar.map((r) => sonucuCevir(platform, r)).filter((x): x is BulunanUrun => x !== null) : [];
+  return { urunler, kredi };
+}
+
+/** Amazon TR "Günün Fırsatları" (1 kredi). Kategoriye bağlı değildir. */
+export async function amazonGununFirsatlari(): Promise<{ urunler: BulunanUrun[]; kredi: number | null }> {
+  const { data, kredi } = await istek("/amazon/v1/deals", { marketplace: "com.tr" });
+  const satirlar = ((data as { items?: unknown })?.items ?? []) as Record<string, unknown>[];
+  const urunler = Array.isArray(satirlar) ? satirlar.map((r) => sonucuCevir("amazon", r)).filter((x): x is BulunanUrun => x !== null) : [];
   return { urunler, kredi };
 }
