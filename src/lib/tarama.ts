@@ -54,6 +54,12 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
     const plan = isleriPlanla(await kategoriler(), ayar.taramaKrediSiniri);
     if (!plan.secilen.length) throw new ReefHatasi("IS_YOK", "Etkin kategori ya da arama kelimesi yok.");
     if (plan.atlanan) notlar.push(`Kredi sınırı nedeniyle ${plan.atlanan} arama atlandı.`);
+    await sorgu("UPDATE taramalar SET toplam_arama=$2 WHERE id=$1", [taramaId, plan.secilen.length]);
+    let hataSayisi = 0;
+    const biten = new Set<string>();
+    const ilerleme = (suAn: string | null) =>
+      sorgu("UPDATE taramalar SET cagri_sayisi=$2, harcanan_kredi=$3, urun_sayisi=$4, hata_sayisi=$5, su_an=$6, siteler=$7 WHERE id=$1",
+        [taramaId, cagri, kredi, bulunan.size, hataSayisi, suAn, [...biten]]).catch(() => {});
 
     const baslangic = Date.now();
     const kuyruk = [...plan.secilen];
@@ -62,6 +68,7 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
       while (kuyruk.length && !durdur) {
         if (Date.now() - baslangic > SURE_BUTCESI_MS) { durdur = "Süre sınırına ulaşıldı, kalan aramalar sonraki taramaya kaldı."; break; }
         const is = kuyruk.shift()!;
+        await ilerleme(`${PLATFORM_ADI[is.platform]}: “${is.sorgu}”`);
         for (let deneme = 0; deneme < 2; deneme++) {
           try {
             const { urunler } = await ara(is.platform, is.sorgu);
@@ -71,12 +78,16 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
               const onceki = bulunan.get(k);
               if (!onceki || u.fiyat < onceki.fiyat) bulunan.set(k, { ...u, kategoriId: is.kategoriId });
             }
+            biten.add(is.platform);
+            await ilerleme(null);
             break;
           } catch (e) {
             const h = e instanceof ReefHatasi ? e : new ReefHatasi("BILINMEYEN", "Beklenmeyen hata");
             if (["QUOTA_EXCEEDED", "AUTH_FAILED", "ANAHTAR_YOK"].includes(h.kod)) { durdur = h.message; break; }
             if (h.tekrarDenenebilir && deneme === 0) continue;
             notlar.push(`${PLATFORM_ADI[is.platform]} "${is.sorgu}": ${h.message}`);
+            hataSayisi++;
+            await ilerleme(null);
             break;
           }
         }
@@ -85,6 +96,7 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
     await Promise.all([calisan(), calisan(), calisan(), calisan()]);
     if (durdur) notlar.push(durdur);
 
+    await ilerleme("Fiyatlar kaydediliyor ve fırsatlar hesaplanıyor…");
     const urunIdleri = await kaydet([...bulunan.values()]);
     firsatSayisi = await firsatlariBul(urunIdleri, ayar.enAzIndirim);
     if (ayar.firsatEpostasi) notlar.push(await firsatlariPaylas(ayar.gunlukPaylasim));
@@ -107,7 +119,7 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
 
 async function bitir(id: number, durum: string, cagri: number, kredi: number, urun: number, firsat: number, notlar: string[]) {
   await sorgu(
-    `UPDATE taramalar SET durum=$2, bitis=now(), cagri_sayisi=$3, harcanan_kredi=$4, urun_sayisi=$5, firsat_sayisi=$6, notlar=$7 WHERE id=$1`,
+    `UPDATE taramalar SET durum=$2, bitis=now(), su_an=NULL, cagri_sayisi=$3, harcanan_kredi=$4, urun_sayisi=$5, firsat_sayisi=$6, notlar=$7 WHERE id=$1`,
     [id, durum, cagri, kredi, urun, firsat, notlar.join("\n").slice(0, 4000) || null],
   );
 }
@@ -228,4 +240,16 @@ export async function otomatikZamaniGeldi(gunlukTarama: number): Promise<boolean
   if (!s) return true;
   const aralik = (24 / gunlukTarama) * 3_600_000 - 10 * 60_000; // 10 dk tolerans
   return Date.now() - new Date(s.baslangic).getTime() >= aralik;
+}
+
+export type TaramaDurumu = {
+  id: number; durum: string; baslangic: string; bitis: string | null; toplam_arama: number; cagri_sayisi: number; hata_sayisi: number;
+  urun_sayisi: number; harcanan_kredi: number; firsat_sayisi: number; su_an: string | null; siteler: string[];
+};
+
+export async function sonTaramaDurumu(): Promise<TaramaDurumu | null> {
+  const [t] = await sorgu<TaramaDurumu>(
+    `SELECT id, durum, baslangic, bitis, toplam_arama, cagri_sayisi, hata_sayisi, urun_sayisi, harcanan_kredi, firsat_sayisi, su_an, siteler
+     FROM taramalar ORDER BY baslangic DESC LIMIT 1`);
+  return t ?? null;
 }

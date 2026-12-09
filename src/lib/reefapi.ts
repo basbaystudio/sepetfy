@@ -2,7 +2,11 @@ import "server-only";
 import { fiyatCoz } from "./fiyat";
 
 /** ReefAPI (ücretli kazıyıcı). Anahtar Vercel'de SCRAPPER_API_KEY adıyla duruyor; değeri asla yazdırılmaz. */
-const TABAN = "https://api.reefapi.com";
+const TABAN = (() => {
+  // Yalnızca yerel testte, bilgisayarın kendi üstündeki sahte sunucuya yönlendirmek için
+  const t = process.env.REEFAPI_TEST_TABAN;
+  return t && /^http:\/\/127\.0\.0\.1:\d+$/.test(t) ? t : "https://api.reefapi.com";
+})();
 
 export const PLATFORMLAR = ["trendyol", "hepsiburada", "amazon"] as const;
 export type Platform = (typeof PLATFORMLAR)[number];

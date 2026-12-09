@@ -8,6 +8,7 @@ import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
 } from "./actions";
+import { TaramaFormu } from "./TaramaFormu";
 import { aciklama, baslik2, dugme, Durum, etiket, girdi, ikincilDugme, kart, kucukDugme, Mesaj, renk } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -59,9 +60,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           ({plan.secilen.length} arama{plan.atlanan ? `, kredi sınırı yüzünden ${plan.atlanan} arama atlanır` : ""}).
         </p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <form action={simdiTaraAction}>
-            <button type="submit" style={dugme}>🔎 Şimdi tara</button>
-          </form>
+          <TaramaFormu action={simdiTaraAction} />
           <form action={kaziyiciTestAction}>
             <button type="submit" style={ikincilDugme}>Bağlantıyı test et (kredi harcamaz)</button>
           </form>
