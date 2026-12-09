@@ -60,13 +60,17 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         </p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <form action={simdiTaraAction}>
-            <button type="submit" style={dugme} disabled={!kaziyiciVar || !plan.secilen.length}>🔎 Şimdi tara</button>
+            <button type="submit" style={dugme}>🔎 Şimdi tara</button>
           </form>
           <form action={kaziyiciTestAction}>
-            <button type="submit" style={ikincilDugme} disabled={!kaziyiciVar}>Bağlantıyı test et (kredi harcamaz)</button>
+            <button type="submit" style={ikincilDugme}>Bağlantıyı test et (kredi harcamaz)</button>
           </form>
         </div>
-        {!plan.secilen.length && <p style={{ ...aciklama, marginTop: 10 }}>👉 Taramak için aşağıdan en az bir kategoriyi <strong>açık</strong> yap.</p>}
+        {!plan.secilen.length && (
+          <p style={{ ...aciklama, marginTop: 12, background: renk.pembeAcik, color: "#b8336a", padding: 12, borderRadius: 14 }}>
+            👉 Şu an taranacak tür yok. Aşağıdaki <strong>Ürün türleri</strong> bölümünde bir türün <strong>“Taransın”</strong> kutusunu işaretleyip <strong>Kaydet</strong>’e bas.
+          </p>
+        )}
         <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
           <Durum ad="ReefAPI anahtarı" tamam={kaziyiciVar} aciklama={kaziyiciVar ? "Tanımlı (değeri gizli)" : "Vercel'de SCRAPPER_API_KEY yok"} />
           <Durum ad="Kalan kredi" tamam={sonKredi?.kalan != null}
@@ -177,7 +181,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           <button type="submit" style={{ ...dugme, marginTop: 16 }}>Kaydet</button>
         </form>
         <form action={testEpostasiAction} style={{ marginTop: 14 }}>
-          <button type="submit" style={ikincilDugme} disabled={!anahtarVar || ayar.alicilar.length === 0}>Test e-postası gönder</button>
+          <button type="submit" style={ikincilDugme}>Test e-postası gönder</button>
         </form>
         <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
           <Durum ad="Veritabanı" tamam aciklama="Bağlı" />

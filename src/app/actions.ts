@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ayarOku, ayarYaz, bildirimAyarlari, SINIRLAR } from "@/lib/ayarlar";
+import { ayarOku, ayarYaz, bildirimAyarlari, SINIRLAR, taramaAyarlari } from "@/lib/ayarlar";
 import { sorgu } from "@/lib/db";
-import { krediDurumu, PLATFORMLAR, ReefHatasi } from "@/lib/reefapi";
-import { taramaYap } from "@/lib/tarama";
+import { kaziyiciAnahtariVar, krediDurumu, PLATFORMLAR, ReefHatasi } from "@/lib/reefapi";
+import { isleriPlanla, kategoriler, taramaYap } from "@/lib/tarama";
 import { alicilariAyir, EN_FAZLA_ALICI, epostaGecerli } from "@/lib/dogrulama";
 import { epostaGonder } from "@/lib/eposta";
 import { cikisYap, girisDene, girisGerekli } from "@/lib/oturum";
@@ -114,6 +114,12 @@ export async function taramaAyarKaydetAction(form: FormData) {
 /** Paneldeki "Şimdi tara" düğmesi. Dakikada en fazla 1 kez. */
 export async function simdiTaraAction() {
   await girisGerekli();
+  if (!kaziyiciAnahtariVar()) git("ReefAPI anahtarı (SCRAPPER_API_KEY) Vercel'de tanımlı değil.", "hata");
+  const plan = isleriPlanla(await kategoriler(), (await taramaAyarlari()).taramaKrediSiniri);
+  if (!plan.secilen.length)
+    git(plan.tumKredi > 0
+      ? "Kredi sınırı en ucuz aramaya bile yetmiyor. Tarama ayarlarından kredi sınırını artır."
+      : "Taranacak tür yok. Ürün türleri bölümünde bir türün “Taransın” kutusunu işaretleyip Kaydet'e bas.", "hata");
   const son = Number(await ayarOku("son_elle_tarama")) || 0;
   if (Date.now() - son < 60_000) git("Lütfen 1 dakika bekleyip tekrar deneyin.", "hata");
   await ayarYaz("son_elle_tarama", String(Date.now()));
