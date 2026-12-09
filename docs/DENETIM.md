@@ -56,6 +56,16 @@ herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı 
 - DijiSpark projesi (`salon-asistan`) değiştirilmedi; alan adı listesi aynı kaldı.
 - Canlı yayın, kod `main` dalına geldiğinde başlar. O zamana kadar adres Vercel'in "yayın yok" sayfasını gösterir.
 
+## Panel – ilk sürüm (bildirim ayarları)
+
+- `/giris`: `PANEL_SIFRESI` ile giriş. Oturum çerezi 7 gün, httpOnly, imzalı. 15 dakikada 5 hatalı denemede giriş kilitlenir.
+  Giriş denemesi kayıtları 2 günden sonra silinir.
+- `/`: Sistem durumu, bildirim alıcıları (en fazla 10), gönderen adres, "Test e-postası gönder" (yalnızca düğmeyle, dakikada 1).
+- Ayarlar veritabanında (`ayarlar` tablosu) tutulur; tablolar ilk istekte otomatik oluşturulur.
+- Testler: `npm test` (adres doğrulama, 4 test) + yerel PostgreSQL ile tarayıcı testi (12 adım: yönlendirme, hatalı/doğru şifre,
+  hatalı adres reddi, kayıt, kalıcılık, varsayılan gönderen, anahtar yokken test düğmesinin kapalı olması, çıkış, sahte çerez, kilit). Hepsi geçti.
+- E-posta gönderimi henüz denenmedi (canlıda düğmeyle yapılacak).
+
 ## Sıradaki
 
 Aşama 4 – E-posta API denetimi.
