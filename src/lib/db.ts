@@ -1,9 +1,9 @@
 import "server-only";
 import { Pool } from "pg";
 
-/** Veritabanı adresi: Vercel'in Neon/Postgres bağlantısı DATABASE_URL veya POSTGRES_URL olarak ekler */
+/** Veritabanı adresi: Vercel'in Neon bağlantısı SEPETFY_ önekiyle ekledi; diğer adlar yedek */
 export function veritabaniAdresi(): string | undefined {
-  return process.env.DATABASE_URL || process.env.POSTGRES_URL || undefined;
+  return process.env.SEPETFY_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL || undefined;
 }
 
 let havuz: Pool | null = null;
