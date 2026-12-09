@@ -5,7 +5,7 @@ import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@/lib/reefapi";
 import { bugununFirsatlari, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
 import {
-  bildirimKaydetAction, cikisAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
+  bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
 } from "./actions";
 import { aciklama, baslik2, dugme, Durum, etiket, girdi, ikincilDugme, kart, kucukDugme, Mesaj, renk } from "./ui";
@@ -68,7 +68,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         </div>
         {!plan.secilen.length && (
           <p style={{ ...aciklama, marginTop: 12, background: renk.pembeAcik, color: "#b8336a", padding: 12, borderRadius: 14 }}>
-            👉 Şu an taranacak tür yok. Aşağıdaki <strong>Ürün türleri</strong> bölümünde bir türün <strong>“Taransın”</strong> kutusunu işaretleyip <strong>Kaydet</strong>’e bas.
+            👉 Şu an taranacak tür yok. Aşağıdaki <strong>Ürün türleri</strong> bölümünde bir türün <strong>“➕ Taramaya ekle”</strong> düğmesine bas.
           </p>
         )}
         <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
@@ -205,15 +205,24 @@ function Alan({ ad, baslik, children }: { ad: string; baslik: string; children: 
 function KategoriFormu({ k }: { k?: Kategori }) {
   const kredi = k ? k.aramalar.length * k.platformlar.reduce((a, p) => a + (ARAMA_KREDISI[p] ?? 0), 0) : 0;
   return (
-    <div style={{ border: `1px solid ${renk.cizgi}`, borderRadius: 18, padding: 16, marginBottom: 12, background: k?.aktif ? "#fff" : "#fffafc" }}>
+    <div style={{ border: `${k?.aktif ? 2 : 1}px solid ${k?.aktif ? renk.pembe : renk.cizgi}`, borderRadius: 18, padding: 16, marginBottom: 12, background: k?.aktif ? "#fff" : "#fffafc" }}>
+      {k && (
+        <form action={kategoriDurumAction} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+          <input type="hidden" name="id" value={k.id} />
+          <input type="hidden" name="aktif" value={k.aktif ? "0" : "1"} />
+          <span style={{ fontWeight: 700, fontSize: 17 }}>{k.ad}</span>
+          <span style={k.aktif ? { ...etiket, background: "#e6f7ec", color: "#2f7a4f", margin: 0 } : { ...etiket, background: "#f3eef1", color: renk.soluk, margin: 0 }}>
+            {k.aktif ? "✅ Taranıyor" : "Taranmıyor"}
+          </span>
+          <button type="submit" style={k.aktif ? kucukDugme : { ...dugme, padding: "7px 16px", fontSize: 14 }}>
+            {k.aktif ? "Taramadan çıkar" : "➕ Taramaya ekle"}
+          </button>
+        </form>
+      )}
       <form action={kategoriKaydetAction} style={{ display: "grid", gap: 10 }}>
         {k && <input type="hidden" name="id" value={k.id} />}
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input name="ad" defaultValue={k?.ad} placeholder="Tür adı (ör. Kozmetik)" aria-label="Tür adı" required style={{ ...girdi, flex: "1 1 200px", fontWeight: 600 }} />
-          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <input type="checkbox" name="aktif" defaultChecked={k ? k.aktif : true} style={{ width: 20, height: 20, accentColor: renk.pembe }} />
-            Taransın
-          </label>
         </div>
         <textarea name="aramalar" rows={3} defaultValue={k?.aramalar.join("\n")} placeholder={"bluetooth kulaklık\nakıllı saat"} aria-label="Arama kelimeleri" style={girdi} />
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
@@ -225,7 +234,7 @@ function KategoriFormu({ k }: { k?: Kategori }) {
           ))}
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <button type="submit" style={kucukDugme}>{k ? "Kaydet" : "Ekle"}</button>
+          <button type="submit" style={kucukDugme}>{k ? "Kelimeleri kaydet" : "Ekle"}</button>
           {k && <span style={{ color: renk.soluk, fontSize: 13 }}>Tarama başına ~{kredi} kredi</span>}
         </div>
       </form>

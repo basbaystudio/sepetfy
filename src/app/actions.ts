@@ -74,17 +74,27 @@ export async function kategoriKaydetAction(form: FormData) {
   if (!aramalar.length) git("En az bir arama kelimesi yazın (ör. bluetooth kulaklık).", "hata");
   if (aramalar.length > 10) git("Bir kategoride en fazla 10 arama kelimesi olabilir.", "hata");
   if (!platformlar.length) git("En az bir pazaryeri seçin.", "hata");
-  const aktif = form.get("aktif") === "on";
   let cakisma = false;
   try {
-    if (id) await sorgu("UPDATE kategoriler SET ad=$2, aramalar=$3, platformlar=$4, aktif=$5 WHERE id=$1", [id, ad, aramalar, platformlar, aktif]);
-    else await sorgu("INSERT INTO kategoriler (ad, aramalar, platformlar, aktif) VALUES ($1,$2,$3,$4)", [ad, aramalar, platformlar, aktif]);
+    if (id) await sorgu("UPDATE kategoriler SET ad=$2, aramalar=$3, platformlar=$4 WHERE id=$1", [id, ad, aramalar, platformlar]);
+    else await sorgu("INSERT INTO kategoriler (ad, aramalar, platformlar, aktif) VALUES ($1,$2,$3,true)", [ad, aramalar, platformlar]);
   } catch {
     cakisma = true;
   }
   if (cakisma) git("Bu adla bir kategori zaten var.", "hata");
   revalidatePath("/");
   git(`"${ad}" kaydedildi.`, "ok");
+}
+
+/** Tek dokunuşla türü taramaya ekler / çıkarır (ayrıca Kaydet gerekmez) */
+export async function kategoriDurumAction(form: FormData) {
+  await girisGerekli();
+  const id = Number(form.get("id"));
+  const aktif = form.get("aktif") === "1";
+  const [k] = await sorgu<{ ad: string }>("UPDATE kategoriler SET aktif=$2 WHERE id=$1 RETURNING ad", [id, aktif]);
+  revalidatePath("/");
+  if (!k) git("Tür bulunamadı.", "hata");
+  git(aktif ? `"${k.ad}" taramaya eklendi. Şimdi “Şimdi tara”ya basabilirsin.` : `"${k.ad}" taramadan çıkarıldı.`, "ok");
 }
 
 export async function kategoriSilAction(form: FormData) {
@@ -119,7 +129,7 @@ export async function simdiTaraAction() {
   if (!plan.secilen.length)
     git(plan.tumKredi > 0
       ? "Kredi sınırı en ucuz aramaya bile yetmiyor. Tarama ayarlarından kredi sınırını artır."
-      : "Taranacak tür yok. Ürün türleri bölümünde bir türün “Taransın” kutusunu işaretleyip Kaydet'e bas.", "hata");
+      : "Taranacak tür yok. Ürün türleri bölümünde bir türün “➕ Taramaya ekle” düğmesine bas.", "hata");
   const son = Number(await ayarOku("son_elle_tarama")) || 0;
   if (Date.now() - son < 60_000) git("Lütfen 1 dakika bekleyip tekrar deneyin.", "hata");
   await ayarYaz("son_elle_tarama", String(Date.now()));
