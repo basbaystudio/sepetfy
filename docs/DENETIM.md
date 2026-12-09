@@ -66,6 +66,15 @@ herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı 
   hatalı adres reddi, kayıt, kalıcılık, varsayılan gönderen, anahtar yokken test düğmesinin kapalı olması, çıkış, sahte çerez, kilit). Hepsi geçti.
 - E-posta gönderimi henüz denenmedi (canlıda düğmeyle yapılacak).
 
+## Aşama 4 – E-posta (Resend)
+
+- Sağlayıcı: Resend (DijiSpark ile aynı hesap). Sepetfy'nin kendi anahtarı: Vercel `RESEND_API_KEY` (Sensitive, Production).
+- Gönderen: `sepetfy@dijispark.com` (panelden değiştirilebilir). Alıcılar panelden girilir.
+- `dijispark.com` Resend'e eklendi (bölge: eu-west-1). Vercel DNS'e eklenen kayıtlar (9 Aralık 2026):
+  `resend._domainkey` TXT (DKIM), `send` CNAME `send.forge.rmta.net.`, `rsend` CNAME `rsend-euw1.forge.rmta.net.`,
+  `_dmarc` TXT `v=DMARC1; p=none;`. Mevcut kayıtlara dokunulmadı. E-posta alma (MX) kapalı.
+- Durum: Resend doğrulaması ve test e-postası bekleniyor.
+
 ## Sıradaki
 
 Aşama 4 – E-posta API denetimi.
