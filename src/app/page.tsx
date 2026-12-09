@@ -3,7 +3,7 @@ import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@/lib/reefapi";
-import { bugununFirsatlari, bugununSiteIndirimleri, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
+import { bugununFirsatlari, bugununPlatformOzeti, bugununSiteIndirimleri, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
 import type { SiteIndirimDurumu } from "@/lib/fiyat";
 import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
@@ -43,7 +43,10 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
   const kaziyiciVar = kaziyiciAnahtariVar();
   const gonderenAdres = ayar.gonderen.match(/<([^>]+)>/)?.[1] ?? ayar.gonderen;
   const plan = isleriPlanla(liste, tarama.taramaKrediSiniri, tarama.amazonFirsatlari);
-  const siteIndirimleri = await bugununSiteIndirimleri(tarama.siteIndirimEsigi, tarama.enAzIndirim);
+  const [siteIndirimleri, platformOzeti] = await Promise.all([
+    bugununSiteIndirimleri(tarama.siteIndirimEsigi, tarama.enAzIndirim),
+    bugununPlatformOzeti(tarama.siteIndirimEsigi),
+  ]);
   const sonKredi = sonKrediHam ? (JSON.parse(sonKrediHam) as { kalan: number | null; zaman: number }) : null;
   const veriGunu = Number(sayac[0]?.gun ?? 0);
   const aylikTahmin = plan.tahminiKredi * Math.max(tarama.gunlukTarama, 0) * 30;
@@ -98,6 +101,16 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           Bugünkü taramada sitenin kendi üstü çizili fiyatına göre en az %{Math.round(tarama.siteIndirimEsigi * 100)} indirimli görünen ürünler.
           Bu indirimi site söylüyor; biz fiyat geçmişi biriktikçe doğruluyoruz (etiketlere bak).
         </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 14 }}>
+          {platformOzeti.map((o) => (
+            <div key={o.platform} style={{ background: renk.lilaAcik, borderRadius: 14, padding: "10px 12px", fontSize: 13, lineHeight: 1.5 }}>
+              <strong style={{ color: "#6d4fc2" }}>{PLATFORM_ADI[o.platform]}</strong>
+              <div>{o.urun} ürün geldi</div>
+              <div>{o.eskiFiyatli} tanesinde eski fiyat</div>
+              <div style={{ color: o.esikUstu ? renk.pembe : renk.soluk, fontWeight: o.esikUstu ? 700 : 400 }}>{o.esikUstu} tanesi %{Math.round(tarama.siteIndirimEsigi * 100)}+</div>
+            </div>
+          ))}
+        </div>
         {siteIndirimleri.length === 0 ? (
           <p style={{ ...aciklama, background: renk.lilaAcik, padding: 14, borderRadius: 14, margin: 0 }}>
             Bugün henüz indirimli ürün yok. “Şimdi tara”ya basınca burada görünür.

@@ -279,6 +279,9 @@ export async function bugununSiteIndirimleri(esik: number, enAzIndirim: number, 
     .map((s) => ({ ...s, site_indirimi: 1 - s.fiyat / s.liste_fiyati }))
     .filter((s) => s.site_indirimi >= esik && s.site_indirimi < 0.95)
     .sort((a, b) => b.site_indirimi - a.site_indirimi)
+    // Tek bir site listeyi doldurmasın: her siteden en fazla limit/3 ürün
+    .filter(((sayac: Record<string, number>) => (a: { platform: string }) =>
+      (sayac[a.platform] = (sayac[a.platform] ?? 0) + 1) <= Math.ceil(limit / 3))({}))
     .slice(0, limit);
   if (!adaylar.length) return [];
   const gecmis = await gunlukGecmis(adaylar.map((a) => a.urun_id));
@@ -287,4 +290,25 @@ export async function bugununSiteIndirimleri(esik: number, enAzIndirim: number, 
     amazon_firsati: a.platform === "amazon" && !a.kategori,
     durum: siteIndirimiDegerlendir(gecmis.get(a.urun_id) ?? [], bugun, a.fiyat, enAzIndirim),
   }));
+}
+
+export type PlatformOzeti = { platform: Platform; urun: number; eskiFiyatli: number; esikUstu: number };
+
+/** Bugün her siteden kaç ürün geldi, kaçında sitenin eski fiyatı var, kaçı eşiği geçti (tanı amaçlı) */
+export async function bugununPlatformOzeti(esik: number): Promise<PlatformOzeti[]> {
+  const satirlar = await sorgu<{ platform: Platform; urun: string; eski: string; esik: string }>(
+    `WITH son AS (
+       SELECT DISTINCT ON (f.urun_id) u.platform, f.fiyat, f.liste_fiyati
+       FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id
+       WHERE (f.zaman AT TIME ZONE 'Europe/Istanbul')::date = $1::date
+       ORDER BY f.urun_id, f.zaman DESC)
+     SELECT platform, count(*) AS urun, count(liste_fiyati) AS eski,
+            count(*) FILTER (WHERE liste_fiyati IS NOT NULL AND 1 - fiyat / liste_fiyati >= $2) AS esik
+     FROM son GROUP BY platform`,
+    [bugunIstanbul(), esik],
+  );
+  return PLATFORMLAR.map((p) => {
+    const s = satirlar.find((x) => x.platform === p);
+    return { platform: p, urun: Number(s?.urun ?? 0), eskiFiyatli: Number(s?.eski ?? 0), esikUstu: Number(s?.esik ?? 0) };
+  });
 }
