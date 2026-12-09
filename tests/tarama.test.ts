@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const TEST_DB = process.env.TEST_DATABASE_URL;
-const yerel = TEST_DB && /@(localhost|127\.0\.0\.1)[:/]/.test(TEST_DB);
+const yerel = TEST_DB && /@(localhost|127\.0\.0\.1)[:/]/.test(TEST_DB) && /test/i.test(new URL(TEST_DB).pathname);
 
 describe.skipIf(!yerel)("tarama (yerel test veritabanı)", () => {
   let m: typeof import("../src/lib/tarama");
@@ -24,11 +24,13 @@ describe.skipIf(!yerel)("tarama (yerel test veritabanı)", () => {
       const c = cevap(yol, init.body ? JSON.parse(String(init.body)) : {});
       return new Response(JSON.stringify(c.json), { status: c.status ?? 200, headers: { "content-type": "application/json", "x-credits-remaining": "900" } });
     });
+    // Her çalıştırmada temiz başla: yalnızca adı "test" içeren yerel veritabanındaki tablolar silinir
+    const eski = await import("../src/lib/db");
+    await eski.sorgu("DROP TABLE IF EXISTS firsatlar, fiyatlar, urunler, taramalar, kategoriler, ayarlar, giris_denemeleri CASCADE");
+    vi.resetModules();
     db = await import("../src/lib/db");
     m = await import("../src/lib/tarama");
     ayar = await import("../src/lib/ayarlar");
-    await db.sorgu("SELECT 1");
-    await db.sorgu("TRUNCATE firsatlar, fiyatlar, urunler, taramalar RESTART IDENTITY CASCADE");
   });
   afterAll(() => vi.unstubAllGlobals());
   beforeEach(() => { cagrilar.length = 0; });
