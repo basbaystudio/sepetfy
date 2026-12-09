@@ -73,8 +73,8 @@ herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı 
 - `dijispark.com` Resend'e eklendi (bölge: eu-west-1). Vercel DNS'e eklenen kayıtlar (9 Aralık 2026):
   `resend._domainkey` TXT (DKIM), `send` CNAME `send.forge.rmta.net.`, `rsend` CNAME `rsend-euw1.forge.rmta.net.`,
   `_dmarc` TXT `v=DMARC1; p=none;`. Mevcut kayıtlara dokunulmadı. E-posta alma (MX) kapalı.
-- Durum: Resend doğrulaması ve test e-postası bekleniyor.
+- Durum: **Doğrulandı (9 Aralık 2026).** Resend'de dijispark.com "Verified"; panelden gönderilen test e-postası kullanıcıya ulaştı.
 
 ## Sıradaki
 
-Aşama 4 – E-posta API denetimi.
+Aşama 5 – Pazaryeri erişim denetimi (Trendyol, Hepsiburada, Amazon TR).
