@@ -33,6 +33,22 @@ Claude Code 2.1.341, abonelikle oturum açık. Bu makine geçicidir; kalıcı ç
 - Önceki araştırma (`basbaystudio/urunbul`, Kasım 2026): Trendyol / Hepsiburada / Amazon TR fiyat verisine
   izinli erişim bulunamamış, çalışma durdurulmuş. Aşama 5'te yeniden doğrulanacak.
 
+## Aşama 3 – Domain ve hosting
+
+Kaynak: Vercel hesabı (salt okuma). Bu bulut oturumunun ağ ayarı dijispark.com'a ve
+herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı HTTP testi yapılamadı.
+
+- Vercel ekibi: Basbay Studio. Alan adı `dijispark.com` bu ekipte, doğrulanmış.
+- Ad sunucuları: `ns1/ns2.vercel-dns.com` (DNS Vercel'de yönetiliyor). Alan adı başka bir firmadan alınmış;
+  yenileme (süre) takibi o firmada yapılmalı.
+- DNS kayıtları: kök ve `*` (joker) için ALIAS → Vercel; CAA: letsencrypt, sectigo, pki.goog. AAAA, CNAME, MX, TXT kaydı yok.
+- Vercel projesi `salon-asistan` (DijiSpark): `dijispark.com` (→ www yönlendirme), `www`, `admin`, `yonetim`, `*.dijispark.com`.
+- SSL: `dijispark.com`, `www`, `*.dijispark.com` için sertifika var, otomatik yenileme açık (bitiş ~Şubat 2027, kendiliğinden yenilenir).
+- `sepetfy.dijispark.com`: şu an joker kayıt üzerinden DijiSpark uygulamasına gidiyor (orada "Hizmet kapalı" sayfası).
+  Sepetfy için ayrı bir Vercel projesi yok.
+- Plan: Sepetfy adında yeni Vercel projesi açılıp `sepetfy.dijispark.com` ona eklenecek. Belirli alt alan adı jokerden
+  önceliklidir; DijiSpark'ta değişiklik gerekmez. DNS zaten Vercel'de olduğu için yeni DNS kaydı ve ek ücret gerekmez.
+
 ## Sıradaki
 
-Aşama 3 – Domain ve hosting denetimi (yalnızca herkese açık DNS/HTTP ve Vercel'de okuma).
+Aşama 4 – E-posta API denetimi.
