@@ -75,6 +75,22 @@ herkese açık DNS servislerine doğrudan erişime izin vermediği için canlı 
   `_dmarc` TXT `v=DMARC1; p=none;`. Mevcut kayıtlara dokunulmadı. E-posta alma (MX) kapalı.
 - Durum: **Doğrulandı (9 Aralık 2026).** Resend'de dijispark.com "Verified"; panelden gönderilen test e-postası kullanıcıya ulaştı.
 
+## Aşama 5 – Pazaryeri erişimi (9 Aralık 2026, web araştırması)
+
+Bu oturumun ağı pazaryeri sitelerine doğrudan bağlanmaya izin vermiyor; bulgular web aramasına dayanır.
+Hiçbir platformda CAPTCHA/engel aşma veya kazıma (scraping) yapılmadı ve yapılmayacak.
+
+| Platform | Resmi API | Ne sağlıyor | Genel pazar fiyatı okunabilir mi | Durum |
+|---|---|---|---|---|
+| Trendyol | Var (developers.trendyol.com, satıcı entegrasyonu, Ürün V2) | Yalnızca satıcının **kendi** ürünleri: ürün, stok, fiyat yazma/okuma | Hayır | İzinli veri erişimi bulunamadı (satıcı hesabıyla yalnız kendi ürünleri) |
+| Hepsiburada | Var (Marketplace/MPOP, satıcı paneli üzerinden) | Satıcının kendi listeleri, stok, fiyat | Hayır | İzinli veri erişimi bulunamadı (satıcı hesabıyla yalnız kendi ürünleri) |
+| Amazon TR | Creators API (PA-API 5.0'ın yerine) | Ürün bilgisi, fiyat, görsel, satıcı/teklif bilgisi | Evet, kurallar içinde | Hesap onayı gerekiyor: Amazon Gelir Ortaklığı (TR) üyeliği + Creators API kaydı; üçüncü taraf kaynaklara göre son 30 günde ~10 nitelikli satış şartı (resmi olarak doğrulanmadı) |
+
+- Fiyat geçmişini hiçbir platform API'si vermiyor; geçmiş, Sepetfy'nin kendi kayıtlarıyla oluşur.
+- Üçüncü taraf "fiyat API" servisleri (ReefAPI, maviapi vb.) kazımaya dayanır ve ücretlidir: kurallar gereği kullanılmayacak.
+- Trendyol ve Hepsiburada kullanım koşulları bu oturumdan okunamadı; kullanıcı kontrol etmeli.
+- `urunbul` notlarıyla (Kasım 2026) aynı sonuç.
+
 ## Sıradaki
 
-Aşama 5 – Pazaryeri erişim denetimi (Trendyol, Hepsiburada, Amazon TR).
+Kullanıcı kararı: veri kaynağı (Amazon başvurusu / panelden elle giriş).
