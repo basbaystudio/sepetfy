@@ -120,6 +120,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
                     <span style={{ textDecoration: "line-through", color: renk.soluk }}>{tl(f.liste_fiyati)}</span>{" "}
                     · site indirimi %{Math.round(f.site_indirimi * 100)}
                   </div>
+                  <a href={`/post/${f.urun_id}`} style={{ ...kucukDugme, display: "inline-block", marginTop: 6, textDecoration: "none" }}>🖼️ Post görseli</a>
                 </li>
               );
             })}
@@ -149,6 +150,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
                   <strong style={{ color: renk.pembe }}>{tl(f.fiyat)}</strong> · 30 gün ortası {tl(f.referans_fiyat)} · %{Math.round(Number(f.indirim_orani) * 100)} düşük
                   {f.paylasildi && " · 📧 paylaşıldı"}
                 </div>
+                <a href={`/post/${f.urun_id}`} style={{ ...kucukDugme, display: "inline-block", marginTop: 6, textDecoration: "none" }}>🖼️ Post görseli</a>
               </li>
             ))}
           </ol>

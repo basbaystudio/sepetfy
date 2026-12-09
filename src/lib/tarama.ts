@@ -189,12 +189,12 @@ async function firsatlariBul(urunler: { id: number; fiyat: number }[], enAzIndir
 }
 
 export type FirsatSatiri = {
-  id: number; baslik: string; platform: Platform; url: string; fiyat: string; referans_fiyat: string; indirim_orani: string; paylasildi: boolean; kategori: string | null;
+  id: number; urun_id: number; baslik: string; platform: Platform; url: string; fiyat: string; referans_fiyat: string; indirim_orani: string; paylasildi: boolean; kategori: string | null;
 };
 
 export async function bugununFirsatlari(): Promise<FirsatSatiri[]> {
   return sorgu<FirsatSatiri>(
-    `SELECT f.id, u.baslik, u.platform, u.url, f.fiyat, f.referans_fiyat, f.indirim_orani, f.paylasildi, k.ad AS kategori
+    `SELECT f.id, f.urun_id, u.baslik, u.platform, u.url, f.fiyat, f.referans_fiyat, f.indirim_orani, f.paylasildi, k.ad AS kategori
      FROM firsatlar f JOIN urunler u ON u.id = f.urun_id LEFT JOIN kategoriler k ON k.id = u.kategori_id
      WHERE f.gun = $1::date ORDER BY f.paylasildi DESC, f.indirim_orani DESC LIMIT 100`,
     [bugunIstanbul()],
