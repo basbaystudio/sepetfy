@@ -1,0 +1,231 @@
+import "server-only";
+import { bildirimAyarlari, taramaAyarlari } from "./ayarlar";
+import { sorgu } from "./db";
+import { epostaAnahtariVar, epostaGonder } from "./eposta";
+import { firsatKontrol, tekrarMi, type GunFiyat } from "./fiyat";
+import { ara, ARAMA_KREDISI, PLATFORM_ADI, PLATFORMLAR, ReefHatasi, type BulunanUrun, type Platform } from "./reefapi";
+
+export const bugunIstanbul = (t = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(t);
+
+export type Kategori = { id: number; ad: string; aramalar: string[]; platformlar: Platform[]; aktif: boolean };
+
+export async function kategoriler(): Promise<Kategori[]> {
+  return sorgu<Kategori>("SELECT id, ad, aramalar, platformlar, aktif FROM kategoriler ORDER BY id");
+}
+
+type Is = { kategoriId: number; sorgu: string; platform: Platform };
+
+/** Etkin kategorilerden yapılacak aramaları ve kredi bedelini çıkarır */
+export function isleriPlanla(liste: Kategori[], krediSiniri: number) {
+  const hepsi: Is[] = [];
+  for (const k of liste.filter((k) => k.aktif))
+    for (const q of k.aramalar)
+      for (const p of k.platformlar.filter((p): p is Platform => (PLATFORMLAR as readonly string[]).includes(p)))
+        hepsi.push({ kategoriId: k.id, sorgu: q, platform: p });
+  const secilen: Is[] = [];
+  let kredi = 0;
+  for (const is of hepsi) {
+    if (kredi + ARAMA_KREDISI[is.platform] > krediSiniri) continue;
+    kredi += ARAMA_KREDISI[is.platform];
+    secilen.push(is);
+  }
+  return { secilen, atlanan: hepsi.length - secilen.length, tahminiKredi: kredi, tumKredi: hepsi.reduce((a, i) => a + ARAMA_KREDISI[i.platform], 0) };
+}
+
+export type TaramaSonucu = { tamam: boolean; mesaj: string };
+
+const SURE_BUTCESI_MS = 45_000;
+
+export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<TaramaSonucu> {
+  // 15 dakikadan uzun süren "çalışıyor" kaydı yarıda kalmıştır
+  await sorgu("UPDATE taramalar SET durum = 'yarida-kaldi', bitis = now() WHERE durum = 'calisiyor' AND baslangic < now() - interval '15 minutes'");
+  let taramaId: number;
+  try {
+    [{ id: taramaId }] = await sorgu<{ id: number }>("INSERT INTO taramalar (tetikleyen) VALUES ($1) RETURNING id", [tetikleyen]);
+  } catch {
+    return { tamam: false, mesaj: "Zaten çalışan bir tarama var. Bitmesini bekleyin." };
+  }
+
+  const notlar: string[] = [];
+  let cagri = 0, kredi = 0, firsatSayisi = 0;
+  const bulunan = new Map<string, BulunanUrun & { kategoriId: number }>();
+  try {
+    const ayar = await taramaAyarlari();
+    const plan = isleriPlanla(await kategoriler(), ayar.taramaKrediSiniri);
+    if (!plan.secilen.length) throw new ReefHatasi("IS_YOK", "Etkin kategori ya da arama kelimesi yok.");
+    if (plan.atlanan) notlar.push(`Kredi sınırı nedeniyle ${plan.atlanan} arama atlandı.`);
+
+    const baslangic = Date.now();
+    const kuyruk = [...plan.secilen];
+    let durdur: string | null = null;
+    const calisan = async () => {
+      while (kuyruk.length && !durdur) {
+        if (Date.now() - baslangic > SURE_BUTCESI_MS) { durdur = "Süre sınırına ulaşıldı, kalan aramalar sonraki taramaya kaldı."; break; }
+        const is = kuyruk.shift()!;
+        for (let deneme = 0; deneme < 2; deneme++) {
+          try {
+            const { urunler } = await ara(is.platform, is.sorgu);
+            cagri++; kredi += ARAMA_KREDISI[is.platform];
+            for (const u of urunler) {
+              const k = `${u.platform}:${u.disId}`;
+              const onceki = bulunan.get(k);
+              if (!onceki || u.fiyat < onceki.fiyat) bulunan.set(k, { ...u, kategoriId: is.kategoriId });
+            }
+            break;
+          } catch (e) {
+            const h = e instanceof ReefHatasi ? e : new ReefHatasi("BILINMEYEN", "Beklenmeyen hata");
+            if (["QUOTA_EXCEEDED", "AUTH_FAILED", "ANAHTAR_YOK"].includes(h.kod)) { durdur = h.message; break; }
+            if (h.tekrarDenenebilir && deneme === 0) continue;
+            notlar.push(`${PLATFORM_ADI[is.platform]} "${is.sorgu}": ${h.message}`);
+            break;
+          }
+        }
+      }
+    };
+    await Promise.all([calisan(), calisan(), calisan(), calisan()]);
+    if (durdur) notlar.push(durdur);
+
+    const urunIdleri = await kaydet([...bulunan.values()]);
+    firsatSayisi = await firsatlariBul(urunIdleri, ayar.enAzIndirim);
+    if (ayar.firsatEpostasi) notlar.push(await firsatlariPaylas(ayar.gunlukPaylasim));
+    await temizlik();
+
+    const basarili = cagri > 0;
+    await bitir(taramaId, basarili ? "tamam" : "hata", cagri, kredi, bulunan.size, firsatSayisi, notlar);
+    return {
+      tamam: basarili,
+      mesaj: basarili
+        ? `Tarama bitti: ${cagri} arama, ~${kredi} kredi, ${bulunan.size} ürün fiyatı kaydedildi, ${firsatSayisi} yeni fırsat.${notlar.length ? " Not: " + notlar.join(" ") : ""}`
+        : `Tarama başarısız: ${notlar.join(" ") || "hiçbir arama yanıt vermedi."}`,
+    };
+  } catch (e) {
+    const mesaj = e instanceof Error ? e.message : "Beklenmeyen hata";
+    await bitir(taramaId, "hata", cagri, kredi, bulunan.size, firsatSayisi, [...notlar, mesaj]).catch(() => {});
+    return { tamam: false, mesaj: `Tarama başarısız: ${mesaj}` };
+  }
+}
+
+async function bitir(id: number, durum: string, cagri: number, kredi: number, urun: number, firsat: number, notlar: string[]) {
+  await sorgu(
+    `UPDATE taramalar SET durum=$2, bitis=now(), cagri_sayisi=$3, harcanan_kredi=$4, urun_sayisi=$5, firsat_sayisi=$6, notlar=$7 WHERE id=$1`,
+    [id, durum, cagri, kredi, urun, firsat, notlar.join("\n").slice(0, 4000) || null],
+  );
+}
+
+/** Ürünleri ekler/günceller ve fiyatı geçmişe yazar; ürün kimliklerini döner */
+async function kaydet(urunler: (BulunanUrun & { kategoriId: number })[]): Promise<{ id: number; fiyat: number }[]> {
+  const sonuc: { id: number; fiyat: number }[] = [];
+  for (const u of urunler) {
+    const [{ id }] = await sorgu<{ id: number }>(
+      `INSERT INTO urunler (platform, dis_id, baslik, marka, url, gorsel, kategori_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (platform, dis_id) DO UPDATE SET baslik=EXCLUDED.baslik, marka=EXCLUDED.marka, url=EXCLUDED.url,
+         gorsel=COALESCE(EXCLUDED.gorsel, urunler.gorsel), kategori_id=EXCLUDED.kategori_id, son_gorulme=now()
+       RETURNING id`,
+      [u.platform, u.disId, u.baslik, u.marka, u.url, u.gorsel, u.kategoriId],
+    );
+    await sorgu("INSERT INTO fiyatlar (urun_id, fiyat) VALUES ($1, $2)", [id, u.fiyat]);
+    sonuc.push({ id: Number(id), fiyat: u.fiyat });
+  }
+  return sonuc;
+}
+
+/** Günlük fiyat geçmişi (İstanbul günü, o günün en düşük fiyatı) */
+export async function gunlukGecmis(urunIdleri: number[]): Promise<Map<number, GunFiyat[]>> {
+  const satirlar = await sorgu<{ urun_id: string; gun: string; fiyat: string }>(
+    `SELECT urun_id, to_char((zaman AT TIME ZONE 'Europe/Istanbul')::date, 'YYYY-MM-DD') AS gun, min(fiyat) AS fiyat
+     FROM fiyatlar WHERE urun_id = ANY($1::bigint[]) AND zaman > now() - interval '366 days' GROUP BY 1, 2`,
+    [urunIdleri],
+  );
+  const m = new Map<number, GunFiyat[]>();
+  for (const s of satirlar) {
+    const id = Number(s.urun_id);
+    if (!m.has(id)) m.set(id, []);
+    m.get(id)!.push({ gun: s.gun, fiyat: Number(s.fiyat) });
+  }
+  return m;
+}
+
+async function firsatlariBul(urunler: { id: number; fiyat: number }[], enAzIndirim: number): Promise<number> {
+  if (!urunler.length) return 0;
+  const bugun = bugunIstanbul();
+  const ids = urunler.map((u) => u.id);
+  const gecmis = await gunlukGecmis(ids);
+  const sonBildirim = new Map(
+    (await sorgu<{ urun_id: string; fiyat: string }>(
+      `SELECT DISTINCT ON (urun_id) urun_id, fiyat FROM firsatlar
+       WHERE urun_id = ANY($1::bigint[]) AND gun < $2::date AND gun >= $2::date - 7 ORDER BY urun_id, gun DESC`,
+      [ids, bugun],
+    )).map((s) => [Number(s.urun_id), Number(s.fiyat)]),
+  );
+  let yeni = 0;
+  for (const u of urunler) {
+    const k = firsatKontrol(gecmis.get(u.id) ?? [], bugun, u.fiyat, enAzIndirim);
+    if (k.durum !== "firsat" || tekrarMi(sonBildirim.get(u.id) ?? null, u.fiyat)) continue;
+    const r = await sorgu(
+      `INSERT INTO firsatlar (urun_id, gun, fiyat, referans_fiyat, indirim_orani) VALUES ($1, $2::date, $3, $4, $5)
+       ON CONFLICT (urun_id, gun) DO UPDATE SET fiyat=EXCLUDED.fiyat, referans_fiyat=EXCLUDED.referans_fiyat, indirim_orani=EXCLUDED.indirim_orani
+       WHERE EXCLUDED.fiyat < firsatlar.fiyat RETURNING (xmax = 0) AS yeni`,
+      [u.id, bugun, u.fiyat, k.referans.toFixed(2), k.indirimOrani.toFixed(4)],
+    );
+    if ((r[0] as { yeni?: boolean } | undefined)?.yeni) yeni++;
+  }
+  return yeni;
+}
+
+export type FirsatSatiri = {
+  id: number; baslik: string; platform: Platform; url: string; fiyat: string; referans_fiyat: string; indirim_orani: string; paylasildi: boolean; kategori: string | null;
+};
+
+export async function bugununFirsatlari(): Promise<FirsatSatiri[]> {
+  return sorgu<FirsatSatiri>(
+    `SELECT f.id, u.baslik, u.platform, u.url, f.fiyat, f.referans_fiyat, f.indirim_orani, f.paylasildi, k.ad AS kategori
+     FROM firsatlar f JOIN urunler u ON u.id = f.urun_id LEFT JOIN kategoriler k ON k.id = u.kategori_id
+     WHERE f.gun = $1::date ORDER BY f.paylasildi DESC, f.indirim_orani DESC LIMIT 100`,
+    [bugunIstanbul()],
+  );
+}
+
+const tl = (n: number | string) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(Number(n));
+
+/** Bugünün paylaşılmamış en iyi fırsatlarını, günlük sınırı aşmadan e-postayla gönderir */
+export async function firsatlariPaylas(gunlukSinir: number): Promise<string> {
+  if (!epostaAnahtariVar()) return "E-posta anahtarı yok, fırsat e-postası gönderilmedi.";
+  const { alicilar, gonderen } = await bildirimAyarlari();
+  if (!alicilar.length) return "Alıcı yok, fırsat e-postası gönderilmedi.";
+  const bugun = bugunIstanbul();
+  const [{ n }] = await sorgu<{ n: string }>("SELECT count(*) AS n FROM firsatlar WHERE gun = $1::date AND paylasildi", [bugun]);
+  const kalan = gunlukSinir - Number(n);
+  if (kalan <= 0) return "Bugünün paylaşım sınırı dolu.";
+  const secilen = (await bugununFirsatlari()).filter((f) => !f.paylasildi).slice(0, kalan);
+  if (!secilen.length) return "";
+  const metin = [
+    `Sepetfy bugün ${secilen.length} fırsat buldu:`, "",
+    ...secilen.map((f, i) =>
+      `${i + 1}. ${f.baslik}\n   ${PLATFORM_ADI[f.platform]} · ${tl(f.fiyat)} (son 30 gün ortası ${tl(f.referans_fiyat)}, %${Math.round(Number(f.indirim_orani) * 100)} düşük)\n   ${f.url}`),
+    "", "İndirim, Sepetfy'ın kendi kaydettiği fiyat geçmişine göre hesaplandı; mağazanın üstü çizili fiyatı kullanılmadı.",
+    "Fiyatlar her an değişebilir; satın almadan önce sayfadan kontrol edin.",
+  ].join("\n");
+  const sonuc = await epostaGonder({ gonderen, alicilar, konu: `Sepetfy: bugünün ${secilen.length} fırsatı`, metin });
+  if (!sonuc.ok) return `Fırsat e-postası gönderilemedi: ${sonuc.hata ?? ""}`;
+  await sorgu("UPDATE firsatlar SET paylasildi = true WHERE id = ANY($1::bigint[])", [secilen.map((f) => f.id)]);
+  return `${secilen.length} fırsat e-postayla paylaşıldı.`;
+}
+
+/** Sunucu dolmasın: eski kayıtları siler (fiyat geçmişi 1 yıl + pay tutulur) */
+export async function temizlik() {
+  await sorgu("DELETE FROM taramalar WHERE baslangic < now() - interval '30 days'");
+  await sorgu("DELETE FROM fiyatlar WHERE zaman < now() - interval '400 days'");
+  await sorgu("DELETE FROM firsatlar WHERE gun < (now() - interval '400 days')::date");
+  await sorgu("DELETE FROM urunler WHERE son_gorulme < now() - interval '400 days'");
+}
+
+/** Otomatik tarama zamanı geldi mi? (günde N tarama → en az 24/N saat arayla) */
+export async function otomatikZamaniGeldi(gunlukTarama: number): Promise<boolean> {
+  if (gunlukTarama <= 0) return false;
+  const [s] = await sorgu<{ baslangic: Date }>(
+    "SELECT baslangic FROM taramalar WHERE tetikleyen = 'otomatik' AND durum <> 'hata' ORDER BY baslangic DESC LIMIT 1",
+  );
+  if (!s) return true;
+  const aralik = (24 / gunlukTarama) * 3_600_000 - 10 * 60_000; // 10 dk tolerans
+  return Date.now() - new Date(s.baslangic).getTime() >= aralik;
+}

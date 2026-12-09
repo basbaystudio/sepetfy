@@ -19,7 +19,11 @@ export default async function Giris({ searchParams }: { searchParams: Promise<{ 
   const dbVar = await veritabaniCalisiyor();
   return (
     <main style={{ maxWidth: 420, margin: "0 auto", padding: "64px 16px" }}>
-      <h1 style={{ fontSize: 24 }}>Sepetfy Paneli</h1>
+      <div style={{ textAlign: "center", marginBottom: 20 }}>
+        <div style={{ fontSize: 44 }} aria-hidden>🛍️</div>
+        <h1 style={{ fontSize: 28, margin: "8px 0 4px", color: "#e8508b" }}>Sepetfy</h1>
+        <p style={{ margin: 0, color: "#8f7684" }}>Fırsat avcısı panelin 💖</p>
+      </div>
       <Mesaj hata={durum ? MESAJLAR[durum] : undefined} />
       {!sifreVar || !dbVar ? (
         <div style={kart}>
@@ -28,7 +32,7 @@ export default async function Giris({ searchParams }: { searchParams: Promise<{ 
             {!sifreVar && <li>Vercel → sepetfy → Settings → Environment Variables bölümüne <code>PANEL_SIFRESI</code> (en az 8 karakter, Sensitive) eklenmeli.</li>}
             {!dbVar && <li>Vercel → sepetfy → Storage bölümünden ücretsiz veritabanı bağlanmalı.</li>}
           </ul>
-          <p style={{ marginBottom: 0, color: "#57534e" }}>Ekledikten sonra projeyi yeniden yayınlayın (Redeploy).</p>
+          <p style={{ marginBottom: 0, color: "#8f7684" }}>Ekledikten sonra projeyi yeniden yayınlayın (Redeploy).</p>
         </div>
       ) : (
         <form action={girisAction} style={kart}>

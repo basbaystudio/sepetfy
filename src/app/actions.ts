@@ -2,12 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ayarOku, ayarYaz, bildirimAyarlari } from "@/lib/ayarlar";
+import { ayarOku, ayarYaz, bildirimAyarlari, SINIRLAR } from "@/lib/ayarlar";
+import { sorgu } from "@/lib/db";
+import { krediDurumu, PLATFORMLAR, ReefHatasi } from "@/lib/reefapi";
+import { taramaYap } from "@/lib/tarama";
 import { alicilariAyir, EN_FAZLA_ALICI, epostaGecerli } from "@/lib/dogrulama";
 import { epostaGonder } from "@/lib/eposta";
 import { cikisYap, girisDene, girisGerekli } from "@/lib/oturum";
 
-const git = (mesaj: string, tur: "ok" | "hata") => redirect(`/?${tur}=${encodeURIComponent(mesaj)}`);
+const git = (mesaj: string, tur: "ok" | "hata") => redirect(`/?${tur}=${encodeURIComponent(mesaj.slice(0, 700))}`);
 
 export async function girisAction(form: FormData) {
   const sonuc = await girisDene(String(form.get("sifre") ?? ""));
@@ -51,3 +54,86 @@ export async function testEpostasiAction() {
   if (sonuc.ok) git(`Test e-postası gönderildi: ${alicilar.join(", ")}. Gelen kutunuzu (ve spam klasörünü) kontrol edin.`, "ok");
   git(sonuc.hata ?? "Gönderilemedi.", "hata");
 }
+
+// ---------- Kategoriler, tarama ve kazıyıcı ----------
+
+const kelimeleriAyir = (m: string) =>
+  [...new Set(m.split(/[\n,;]+/).map((s) => s.trim().replace(/\s+/g, " ")).filter((s) => s.length >= 2 && s.length <= 60))];
+
+function platformlariAl(form: FormData) {
+  return PLATFORMLAR.filter((p) => form.get(`p_${p}`) === "on");
+}
+
+export async function kategoriKaydetAction(form: FormData) {
+  await girisGerekli();
+  const id = Number(form.get("id")) || null;
+  const ad = String(form.get("ad") ?? "").trim().slice(0, 40);
+  const aramalar = kelimeleriAyir(String(form.get("aramalar") ?? ""));
+  const platformlar = platformlariAl(form);
+  if (!ad) git("Kategori adı boş olamaz.", "hata");
+  if (!aramalar.length) git("En az bir arama kelimesi yazın (ör. bluetooth kulaklık).", "hata");
+  if (aramalar.length > 10) git("Bir kategoride en fazla 10 arama kelimesi olabilir.", "hata");
+  if (!platformlar.length) git("En az bir pazaryeri seçin.", "hata");
+  const aktif = form.get("aktif") === "on";
+  let cakisma = false;
+  try {
+    if (id) await sorgu("UPDATE kategoriler SET ad=$2, aramalar=$3, platformlar=$4, aktif=$5 WHERE id=$1", [id, ad, aramalar, platformlar, aktif]);
+    else await sorgu("INSERT INTO kategoriler (ad, aramalar, platformlar, aktif) VALUES ($1,$2,$3,$4)", [ad, aramalar, platformlar, aktif]);
+  } catch {
+    cakisma = true;
+  }
+  if (cakisma) git("Bu adla bir kategori zaten var.", "hata");
+  revalidatePath("/");
+  git(`"${ad}" kaydedildi.`, "ok");
+}
+
+export async function kategoriSilAction(form: FormData) {
+  await girisGerekli();
+  await sorgu("DELETE FROM kategoriler WHERE id=$1", [Number(form.get("id"))]);
+  revalidatePath("/");
+  git("Kategori silindi.", "ok");
+}
+
+export async function taramaAyarKaydetAction(form: FormData) {
+  await girisGerekli();
+  const sayi = (k: string) => Number(String(form.get(k) ?? "").replace(",", "."));
+  const gunlukTarama = sayi("gunlukTarama");
+  const gunlukPaylasim = Math.round(sayi("gunlukPaylasim"));
+  const enAzIndirim = sayi("enAzIndirim") / 100;
+  const taramaKrediSiniri = Math.round(sayi("taramaKrediSiniri"));
+  if (!(SINIRLAR.gunlukTarama as readonly number[]).includes(gunlukTarama)) git("Tarama sıklığı geçersiz.", "hata");
+  if (!(gunlukPaylasim >= SINIRLAR.gunlukPaylasim.min && gunlukPaylasim <= SINIRLAR.gunlukPaylasim.max)) git("Günlük paylaşım 1–50 arası olmalı.", "hata");
+  if (!(enAzIndirim >= SINIRLAR.enAzIndirim.min && enAzIndirim <= SINIRLAR.enAzIndirim.max)) git("En az indirim %5–%80 arası olmalı.", "hata");
+  if (!(taramaKrediSiniri >= SINIRLAR.taramaKrediSiniri.min && taramaKrediSiniri <= SINIRLAR.taramaKrediSiniri.max)) git("Kredi sınırı 1–500 arası olmalı.", "hata");
+  const firsatEpostasi = form.get("firsatEpostasi") === "on";
+  await ayarYaz("tarama_ayarlari", JSON.stringify({ gunlukTarama, gunlukPaylasim, enAzIndirim, taramaKrediSiniri, firsatEpostasi }));
+  revalidatePath("/");
+  git("Tarama ayarları kaydedildi.", "ok");
+}
+
+/** Paneldeki "Şimdi tara" düğmesi. Dakikada en fazla 1 kez. */
+export async function simdiTaraAction() {
+  await girisGerekli();
+  const son = Number(await ayarOku("son_elle_tarama")) || 0;
+  if (Date.now() - son < 60_000) git("Lütfen 1 dakika bekleyip tekrar deneyin.", "hata");
+  await ayarYaz("son_elle_tarama", String(Date.now()));
+  const s = await taramaYap("panel");
+  revalidatePath("/");
+  git(s.mesaj, s.tamam ? "ok" : "hata");
+}
+
+/** Kredi harcamayan bağlantı testi: ReefAPI bakiyesini sorar */
+export async function kaziyiciTestAction() {
+  await girisGerekli();
+  let mesaj: string, tur: "ok" | "hata";
+  try {
+    const k = await krediDurumu();
+    await ayarYaz("son_kredi", JSON.stringify({ ...k, zaman: Date.now() }));
+    mesaj = `ReefAPI bağlantısı çalışıyor. Kalan kredi: ${k.kalan ?? "bilinmiyor"}.`; tur = "ok";
+  } catch (e) {
+    mesaj = `ReefAPI bağlantısı başarısız: ${e instanceof ReefHatasi ? e.message : "bilinmeyen hata"}`; tur = "hata";
+  }
+  revalidatePath("/");
+  git(mesaj, tur);
+}
+

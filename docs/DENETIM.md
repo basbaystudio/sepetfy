@@ -94,3 +94,14 @@ Hiçbir platformda CAPTCHA/engel aşma veya kazıma (scraping) yapılmadı ve ya
 ## Sıradaki
 
 Kullanıcı kararı: veri kaynağı (Amazon başvurusu / panelden elle giriş).
+
+## Karar: ücretli kazıyıcı (ReefAPI) — 9 Aralık 2026
+
+- Kullanıcı ücretli kazıyıcı kullanmaya karar verdi; ReefAPI seçildi. Anahtar Vercel'de `SCRAPPER_API_KEY` (Sensitive, production). Değeri okunmadı.
+- Tarama yalnızca panelde seçilen **ürün türlerinin** (kategoriler) arama kelimeleriyle, seçilen pazaryerlerinde, en çok satanların ilk sayfası üzerinden yapılır. Tüm site taranmaz.
+- Örnek türler (Teknoloji, Züccaciye, Ev Tekstili) **kapalı** gelir; kullanıcı açar.
+- Varsayılan: otomatik tarama **kapalı**, yalnızca paneldeki "Şimdi tara". Panelden günde 1/2/3/4/6 seçilebilir (zamanlayıcı ve `CRON_SECRET` kurulunca çalışır).
+- Günlük paylaşım sayısı (varsayılan 5), en az indirim (%15), tarama başına kredi sınırı (40), fırsat e-postası (varsayılan kapalı) panelden değişir.
+- Fırsat hesabı: mağazanın üstü çizili fiyatı kullanılmaz; ürünün kendi son 30 gün günlük fiyatlarının medyanı ve en düşüğü esas alınır; en az 7 günlük geçmiş gerekir.
+- Kredi bedeli (arama başına): Trendyol 2, Hepsiburada 3, Amazon TR 1. Bakiye sorgusu ücretsiz.
+- Testler: 19 test (yerel ayrı test veritabanında, uydurma test yanıtlarıyla). Canlı ReefAPI testi henüz yapılmadı (bu ortamdan api.reefapi.com'a erişim yok); panelden "Bağlantıyı test et" ile yapılacak.
