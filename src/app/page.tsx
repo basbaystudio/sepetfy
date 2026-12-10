@@ -3,7 +3,7 @@ import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR, VARSAYILAN_PLATFORMLAR } from "@/lib/reefapi";
-import { isleriPlanla, kategoriler, taramaListesi, type Kategori } from "@/lib/tarama";
+import { aramaKelimeleri, isleriPlanla, kategoriler, taramaListesi, type Kategori } from "@/lib/tarama";
 import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
@@ -112,7 +112,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         <summary style={katlanir}><span style={{ fontSize: 19, fontWeight: 700 }}>🧺 Ürün türleri</span><span style={{ display: "block", fontSize: 13, color: renk.soluk, fontWeight: 400, margin: "2px 0 0 18px" }}>{liste.filter((k) => k.aktif).length ? `${liste.filter((k) => k.aktif).map((k) => k.ad).join(", ")} taranıyor` : "Taranan tür yok"}</span></summary>
         <div style={{ marginTop: 14 }}>
         <p style={aciklama}>
-          Hangi türlerin taranacağını sen seç. Her türe arama kelimeleri yaz (her satıra bir tane). Kredi: her kelime için
+          Hangi türlerin taranacağını sen seç. Her türe arama kelimeleri yaz (her satıra bir tane); boş bırakırsan türün adıyla (ör. “Teknoloji”) genel arama yapılır. Kredi: her kelime için
           {" "}{PLATFORMLAR.map((p) => `${PLATFORM_ADI[p]} ${ARAMA_KREDISI[p]}`).join(", ")} kredi. Seçtiğin site arttıkça kredi de artar.
         </p>
         {liste.map((k) => <KategoriFormu key={k.id} k={k} />)}
@@ -195,7 +195,7 @@ function Alan({ ad, baslik, children }: { ad: string; baslik: string; children: 
 }
 
 function KategoriFormu({ k }: { k?: Kategori }) {
-  const kredi = k ? k.aramalar.length * k.platformlar.reduce((a, p) => a + (ARAMA_KREDISI[p] ?? 0), 0) : 0;
+  const kredi = k ? aramaKelimeleri(k).length * k.platformlar.reduce((a, p) => a + (ARAMA_KREDISI[p] ?? 0), 0) : 0;
   return (
     <div style={{ border: `${k?.aktif ? 2 : 1}px solid ${k?.aktif ? renk.pembe : renk.cizgi}`, borderRadius: 18, padding: 16, marginBottom: 12, background: k?.aktif ? "#fff" : "#fffafc" }}>
       {k && (
@@ -216,7 +216,7 @@ function KategoriFormu({ k }: { k?: Kategori }) {
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input name="ad" defaultValue={k?.ad} placeholder="Tür adı (ör. Kozmetik)" aria-label="Tür adı" required style={{ ...girdi, flex: "1 1 200px", fontWeight: 600 }} />
         </div>
-        <textarea name="aramalar" rows={3} defaultValue={k?.aramalar.join("\n")} placeholder={"bluetooth kulaklık\nakıllı saat"} aria-label="Arama kelimeleri" style={girdi} />
+        <textarea name="aramalar" rows={3} defaultValue={k?.aramalar.join("\n")} placeholder={"Boş bırakırsan türün adıyla genel arama yapılır.\nYa da kelime yaz: bluetooth kulaklık"} aria-label="Arama kelimeleri" style={girdi} />
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {PLATFORMLAR.map((p) => (
             <label key={p} style={{ display: "flex", gap: 6, alignItems: "center" }}>

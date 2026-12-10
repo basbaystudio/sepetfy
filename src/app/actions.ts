@@ -71,7 +71,6 @@ export async function kategoriKaydetAction(form: FormData) {
   const aramalar = kelimeleriAyir(String(form.get("aramalar") ?? ""));
   const platformlar = platformlariAl(form);
   if (!ad) git("Kategori adı boş olamaz.", "hata");
-  if (!aramalar.length) git("En az bir arama kelimesi yazın (ör. bluetooth kulaklık).", "hata");
   if (aramalar.length > 10) git("Bir kategoride en fazla 10 arama kelimesi olabilir.", "hata");
   if (!platformlar.length) git("En az bir pazaryeri seçin.", "hata");
   let cakisma = false;

@@ -17,12 +17,16 @@ type Is = { kategoriId: number | null; sorgu: string; platform: Platform; amazon
 
 export const AMAZON_FIRSAT_ADI = "Günün Fırsatları";
 
+/** Türün arama kelimeleri; boşsa türün adı (genel arama) */
+export const aramaKelimeleri = (k: Pick<Kategori, "ad" | "aramalar">) => (k.aramalar.length ? k.aramalar : [k.ad]);
+
 /** Etkin kategorilerden yapılacak aramaları ve kredi bedelini çıkarır */
 export function isleriPlanla(liste: Kategori[], krediSiniri: number, amazonFirsatlari = false) {
   const hepsi: Is[] = [];
   if (amazonFirsatlari) hepsi.push({ kategoriId: null, sorgu: AMAZON_FIRSAT_ADI, platform: "amazon", amazonFirsat: true });
   for (const k of liste.filter((k) => k.aktif))
-    for (const q of k.aramalar)
+    // Kelime yazılmadıysa türün adıyla genel arama yapılır
+    for (const q of aramaKelimeleri(k))
       for (const p of k.platformlar.filter((p): p is Platform => (PLATFORMLAR as readonly string[]).includes(p)))
         hepsi.push({ kategoriId: k.id, sorgu: q, platform: p });
   const secilen: Is[] = [];
