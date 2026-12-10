@@ -237,6 +237,7 @@ export async function temizlik() {
   await sorgu("DELETE FROM taramalar WHERE baslangic < now() - interval '30 days'");
   await sorgu("DELETE FROM fiyatlar WHERE zaman < now() - interval '400 days'");
   await sorgu("DELETE FROM firsatlar WHERE gun < (now() - interval '400 days')::date");
+  await sorgu("DELETE FROM paylasimlar WHERE zaman < now() - interval '400 days'");
   await sorgu("DELETE FROM urunler WHERE son_gorulme < now() - interval '400 days'");
 }
 

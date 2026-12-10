@@ -1,23 +1,30 @@
 import { notFound } from "next/navigation";
 import { girisGerekli } from "@/lib/oturum";
+import { sorgu } from "@/lib/db";
 import { postAciklamasi, postVerisi } from "@/lib/post";
-import { aciklama, baslik2, dugme, girdi, kart, kucukDugme, renk } from "../../ui";
-import { KopyalaDugmesi } from "../KopyalaDugmesi";
+import { telegramHazir } from "@/lib/telegram";
+import { aciklama, baslik2, dugme, kart, kucukDugme, Mesaj, renk } from "../../ui";
+import { PaylasimFormu } from "../PaylasimFormu";
 
 export const dynamic = "force-dynamic";
 
 /** Post önizleme: görsel ve açıklama her açılışta yeniden üretilir, hiçbir şey kaydedilmez. */
-export default async function PostSayfasi({ params }: { params: Promise<{ id: string }> }) {
+export default async function PostSayfasi({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; hata?: string }> }) {
   await girisGerekli();
   const id = Number((await params).id);
   const v = await postVerisi(id);
   if (!v) notFound();
   const gorselUrl = `/api/post/${id}?t=${Date.now()}`;
   const metin = postAciklamasi(v);
+  const { ok, hata } = await searchParams;
+  const tgHazir = telegramHazir();
+  const gecmis = await sorgu<{ zaman: string }>(
+    "SELECT to_char(zaman AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') AS zaman FROM paylasimlar WHERE urun_id = $1 AND kanal = 'telegram' ORDER BY zaman DESC LIMIT 5", [id]);
 
   return (
     <main style={{ maxWidth: 520, margin: "0 auto", padding: "24px 16px 60px" }}>
       <a href="/" style={{ ...kucukDugme, textDecoration: "none", display: "inline-block", marginBottom: 14 }}>← Panele dön</a>
+      <Mesaj ok={ok} hata={hata} />
       <section style={kart}>
         <h2 style={baslik2}>🖼️ Hikâye / Reels görseli (9:16)</h2>
         <p style={aciklama}>Bu görsel şu an üretildi ve hiçbir yere kaydedilmedi. Sayfadan çıkınca kaybolur; istediğin zaman yeniden oluşturabilirsin.</p>
@@ -31,8 +38,17 @@ export default async function PostSayfasi({ params }: { params: Promise<{ id: st
       </section>
       <section style={kart}>
         <h2 style={baslik2}>✍️ Açıklama</h2>
-        <textarea readOnly defaultValue={metin} rows={11} style={{ ...girdi, fontSize: 15 }} aria-label="Post açıklaması" />
-        <div style={{ marginTop: 12 }}><KopyalaDugmesi metin={metin} /></div>
+        <PaylasimFormu id={id} ilkMetin={metin} telegramHazir={tgHazir} />
+        {!tgHazir && (
+          <p style={{ ...aciklama, marginTop: 12 }}>
+            📤 Telegram'a tek dokunuşla göndermek için önce panelde <strong>Telegram</strong> bölümündeki kurulumu tamamla.
+          </p>
+        )}
+        {gecmis.length > 0 && (
+          <p style={{ ...aciklama, marginTop: 12 }}>
+            ✅ Bu ürün Telegram'a daha önce gönderildi: {gecmis.map((g) => g.zaman).join(", ")}
+          </p>
+        )}
       </section>
     </main>
   );

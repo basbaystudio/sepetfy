@@ -3,10 +3,11 @@ import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR, VARSAYILAN_PLATFORMLAR } from "@/lib/reefapi";
+import { telegramAnahtariVar, telegramHazir, telegramKanali } from "@/lib/telegram";
 import { aramaKelimeleri, isleriPlanla, kategoriler, taramaListesi, type Kategori } from "@/lib/tarama";
 import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
-  simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
+  simdiTaraAction, taramaAyarKaydetAction, telegramTestAction, testEpostasiAction,
 } from "./actions";
 import { TaramaFormu } from "./TaramaFormu";
 import { aciklama, baslik2, dugme, Durum, etiket, girdi, ikincilDugme, kart, kucukDugme, Mesaj, renk } from "./ui";
@@ -178,6 +179,32 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           <Durum ad="Veritabanı" tamam aciklama="Bağlı" />
           <Durum ad="E-posta anahtarı (Resend)" tamam={anahtarVar} aciklama={anahtarVar ? "Tanımlı (değeri gizli)" : "Tanımlı değil"} />
           <Durum ad="Alıcı" tamam={ayar.alicilar.length > 0} aciklama={ayar.alicilar.length ? `${ayar.alicilar.length} adres` : "Henüz eklenmedi"} />
+        </ul>
+        </div>
+      </details>
+
+      {/* ---------- Telegram ---------- */}
+      <details style={kart}>
+        <summary style={katlanir}><span style={{ fontSize: 19, fontWeight: 700 }}>📤 Telegram kanalı</span><span style={{ display: "block", fontSize: 13, color: renk.soluk, fontWeight: 400, margin: "2px 0 0 18px" }}>{telegramHazir() ? `Bağlı: ${telegramKanali()}` : "Henüz kurulmadı"}</span></summary>
+        <div style={{ marginTop: 14 }}>
+        <p style={aciklama}>
+          Kurulunca her ürünün “🖼️ Post görseli” sayfasında <strong>📤 Telegram'a gönder</strong> düğmesi çıkar. Sen basmadıkça hiçbir şey paylaşılmaz.
+        </p>
+        <ol style={{ ...aciklama, paddingLeft: 20, lineHeight: 1.7 }}>
+          <li>Telegram'da yeni bir <strong>herkese açık kanal</strong> aç ve kanal adresini (ör. <code>@sepetfy</code>) not et.</li>
+          <li>Telegram'da <strong>@BotFather</strong>'ı aç, <code>/newbot</code> yaz; bota bir ad ve sonu <code>bot</code> ile biten bir kullanıcı adı ver. Sana bir <strong>bot anahtarı</strong> (token) verecek. Bu anahtarı kimseyle paylaşma, sohbete de yazma.</li>
+          <li>Kanal ayarları → Yöneticiler → <strong>Yönetici ekle</strong> → botunu seç; “Mesaj gönder” izni açık olsun.</li>
+          <li>Vercel'de sepetfy projesi → Settings → Environment Variables bölümüne iki değer ekle (Production):
+            <br /><code>TELEGRAM_BOT_TOKEN</code> = bot anahtarı (Sensitive işaretle)
+            <br /><code>TELEGRAM_KANAL</code> = kanal adresi (ör. <code>@sepetfy</code>)</li>
+          <li>Vercel'de son yayını yeniden başlat (Redeploy), sonra aşağıdaki düğmeyle dene. Deneme kanala mesaj göndermez.</li>
+        </ol>
+        <form action={telegramTestAction}>
+          <button type="submit" style={ikincilDugme}>Telegram bağlantısını test et (mesaj göndermez)</button>
+        </form>
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          <Durum ad="Bot anahtarı" tamam={telegramAnahtariVar()} aciklama={telegramAnahtariVar() ? "Tanımlı (değeri gizli)" : "Vercel'de TELEGRAM_BOT_TOKEN yok ya da biçimi yanlış"} />
+          <Durum ad="Kanal" tamam={Boolean(telegramKanali())} aciklama={telegramKanali() ?? "Vercel'de TELEGRAM_KANAL yok ya da biçimi yanlış (ör. @sepetfy)"} />
         </ul>
         </div>
       </details>

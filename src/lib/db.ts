@@ -100,6 +100,14 @@ async function kur(): Promise<void> {
       olusturuldu timestamptz NOT NULL DEFAULT now(),
       UNIQUE (urun_id, gun)
     );
+    CREATE TABLE IF NOT EXISTS paylasimlar (
+      id bigserial PRIMARY KEY,
+      urun_id bigint NOT NULL REFERENCES urunler(id) ON DELETE CASCADE,
+      kanal text NOT NULL,
+      mesaj_id bigint,
+      zaman timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS paylasimlar_urun ON paylasimlar (urun_id, zaman);
   `);
 }
 

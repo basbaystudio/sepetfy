@@ -29,22 +29,26 @@ export async function postVerisi(id: number): Promise<PostVerisi | null> {
 
 export const tl = (n: number) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(n);
 
-/** Paylaşım açıklaması. Doğrulanmamış site indirimini "doğrulanmış" gibi göstermez. */
+/** Hashtag için site adı: boşluk ve noktalama olmadan (ör. "Amazon TR" → "AmazonTR") */
+const etiket = (ad: string) => ad.replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * Paylaşım açıklaması (WhatsApp ve Telegram için aynı düz metin).
+ * Kalıp: #reklam → ürün → fiyat bilgisi → site → bağlantı → uyarı → Tanıtım satırı.
+ * Doğrulanmamış site indirimini "doğrulanmış" gibi göstermez.
+ */
 export function postAciklamasi(v: PostVerisi): string {
-  const satirlar = ["#reklam", "", `🛍️ ${v.baslik}`, ""];
+  const site = PLATFORM_ADI[v.platform];
+  const satirlar = ["#reklam", "", `🛍️ ${v.baslik}`, "", `💰 Fiyat: ${tl(v.fiyat)}`];
   // Görseldeki ile aynı eski fiyat ve oran
-  const eski = v.listeFiyati ?? v.dogrulanmis?.referans ?? null;
-  if (eski && eski > v.fiyat) {
-    const oran = Math.round((1 - v.fiyat / eski) * 100);
-    satirlar.push(v.listeFiyati
-      ? `💸 ${tl(eski)} yerine ${tl(v.fiyat)} (%${oran} indirim)`
-      : `💸 ${tl(v.fiyat)} — son 30 günün ortalaması ${tl(eski)}, %${oran} daha ucuz`);
-  } else {
-    satirlar.push(`💸 ${tl(v.fiyat)}`);
+  if (v.listeFiyati && v.listeFiyati > v.fiyat) {
+    satirlar.push(`🏷️ Eski fiyat: ${tl(v.listeFiyati)} (%${Math.round((1 - v.fiyat / v.listeFiyati) * 100)} indirim)`);
+  } else if (v.dogrulanmis && v.dogrulanmis.referans > v.fiyat) {
+    satirlar.push(`📉 Son 30 günün ortalaması ${tl(v.dogrulanmis.referans)}; şimdi %${Math.round((1 - v.fiyat / v.dogrulanmis.referans) * 100)} daha ucuz`);
   }
-  if (v.dogrulanmis) satirlar.push("✅ Sepetfy fiyat geçmişine göre de gerçek bir düşüş");
-  satirlar.push(`🏪 ${PLATFORM_ADI[v.platform]}`, `🔗 ${v.url}`, "",
-    "Fiyat ve stok her an değişebilir; almadan önce ürün sayfasından kontrol edin.", "",
-    `#reklam #indirim #fırsat #sepetfy #${PLATFORM_ADI[v.platform].toLowerCase().replace(/\s+/g, "")}`);
+  if (v.dogrulanmis) satirlar.push("✅ Sepetfy fiyat geçmişine göre gerçek bir düşüş");
+  satirlar.push(`🏪 Site: ${site}`, "", `🔗 Fırsata git: ${v.url}`, "",
+    "📦 Fiyat ve stok hızla değişebilir; almadan önce ürün sayfasından kontrol edin.", "",
+    `Tanıtım #${etiket(site)}`);
   return satirlar.join("\n");
 }

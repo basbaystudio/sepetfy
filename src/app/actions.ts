@@ -9,6 +9,9 @@ import { isleriPlanla, kategoriler, taramaYap } from "@/lib/tarama";
 import { alicilariAyir, EN_FAZLA_ALICI, epostaGecerli } from "@/lib/dogrulama";
 import { epostaGonder } from "@/lib/eposta";
 import { cikisYap, girisDene, girisGerekli } from "@/lib/oturum";
+import { postVerisi } from "@/lib/post";
+import { postGorseli } from "@/lib/postGorseli";
+import { telegramFotoGonder, TelegramHatasi, telegramKanali, telegramKontrol } from "@/lib/telegram";
 
 const git = (mesaj: string, tur: "ok" | "hata") => redirect(`/?${tur}=${encodeURIComponent(mesaj.slice(0, 700))}`);
 
@@ -169,4 +172,48 @@ export async function siteEsikAction(form: FormData) {
   const geri = String(form.get("geri") ?? "/");
   const hedef = /^\/tarama\/\d+$/.test(geri) ? geri : "/";
   redirect(`${hedef}?ok=` + encodeURIComponent(`Liste artık %${yuzde} ve üzeri indirimleri gösteriyor.`));
+}
+
+// ---------- Telegram ----------
+
+/** Mesaj göndermeden Telegram bağlantısını dener */
+export async function telegramTestAction() {
+  await girisGerekli();
+  let mesaj: string, tur: "ok" | "hata";
+  try {
+    const d = await telegramKontrol();
+    if (d.gonderebilir) { mesaj = `Telegram hazır: ${d.bot}, “${d.kanal}” kanalına paylaşım yapabilir.`; tur = "ok"; }
+    else { mesaj = `${d.bot} “${d.kanal}” kanalını görüyor ama ${d.yonetici ? "mesaj gönderme izni yok" : "yönetici değil"}. Kanal ayarlarından botu yönetici yap ve “Mesaj gönder” iznini aç.`; tur = "hata"; }
+  } catch (e) {
+    mesaj = e instanceof TelegramHatasi ? e.message : "Telegram denemesi başarısız oldu.";
+    tur = "hata";
+  }
+  git(mesaj, tur);
+}
+
+/** Post görselini ve (düzenlenmiş) açıklamayı Telegram kanalına gönderir. Yalnızca düğmeye basılınca çalışır. */
+export async function telegramGonderAction(form: FormData) {
+  await girisGerekli();
+  const id = Number(form.get("id"));
+  const geri = (tur: "ok" | "hata", m: string) => redirect(`/post/${id}?${tur}=${encodeURIComponent(m.slice(0, 500))}`);
+  const aciklama = String(form.get("aciklama") ?? "").replace(/\r\n/g, "\n").trim();
+  const v = await postVerisi(id);
+  if (!v) redirect("/?hata=" + encodeURIComponent("Ürün bulunamadı."));
+  if (!aciklama) geri("hata", "Açıklama boş olamaz.");
+  if (!aciklama.includes("#reklam")) geri("hata", "Açıklamada #reklam etiketi olmalı; silinmiş, geri ekleyip tekrar gönder.");
+  // Aynı ürün kısa sürede iki kez gitmesin (çift dokunma vb.)
+  const [son] = await sorgu<{ dk: number }>(
+    "SELECT EXTRACT(EPOCH FROM now() - max(zaman)) / 60 AS dk FROM paylasimlar WHERE urun_id = $1 AND kanal = 'telegram'", [id]);
+  if (son?.dk != null && Number(son.dk) < 2) geri("hata", "Bu ürün 2 dakikadan kısa süre önce gönderildi; tekrar göndermedim.");
+  let sonuc: { tur: "ok" | "hata"; m: string };
+  try {
+    const png = await (await postGorseli(v!)).arrayBuffer();
+    const mesajId = await telegramFotoGonder(png, aciklama, `sepetfy-${id}.png`);
+    await sorgu("INSERT INTO paylasimlar (urun_id, kanal, mesaj_id) VALUES ($1, 'telegram', $2)", [id, mesajId]);
+    await sorgu("UPDATE firsatlar SET paylasildi = true WHERE urun_id = $1 AND gun = (now() AT TIME ZONE 'Europe/Istanbul')::date", [id]);
+    sonuc = { tur: "ok", m: `Telegram kanalına gönderildi (${telegramKanali()}).` };
+  } catch (e) {
+    sonuc = { tur: "hata", m: e instanceof TelegramHatasi ? e.message : "Gönderilemedi: görsel üretilemedi ya da beklenmeyen bir hata oldu." };
+  }
+  geri(sonuc.tur, sonuc.m);
 }
