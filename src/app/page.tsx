@@ -2,7 +2,7 @@ import { ayarOku, bildirimAyarlari, SINIRLAR, taramaAyarlari } from "@/lib/ayarl
 import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
-import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@/lib/reefapi";
+import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR, VARSAYILAN_PLATFORMLAR } from "@/lib/reefapi";
 import { isleriPlanla, kategoriler, taramaListesi, type Kategori } from "@/lib/tarama";
 import {
   bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
@@ -113,7 +113,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         <div style={{ marginTop: 14 }}>
         <p style={aciklama}>
           Hangi türlerin taranacağını sen seç. Her türe arama kelimeleri yaz (her satıra bir tane). Kredi: her kelime için
-          Trendyol {ARAMA_KREDISI.trendyol}, Hepsiburada {ARAMA_KREDISI.hepsiburada}, Amazon {ARAMA_KREDISI.amazon} kredi.
+          {" "}{PLATFORMLAR.map((p) => `${PLATFORM_ADI[p]} ${ARAMA_KREDISI[p]}`).join(", ")} kredi. Seçtiğin site arttıkça kredi de artar.
         </p>
         {liste.map((k) => <KategoriFormu key={k.id} k={k} />)}
         <details style={{ marginTop: 12 }}>
@@ -220,13 +220,13 @@ function KategoriFormu({ k }: { k?: Kategori }) {
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {PLATFORMLAR.map((p) => (
             <label key={p} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input type="checkbox" name={`p_${p}`} defaultChecked={k ? k.platformlar.includes(p) : true} style={{ width: 18, height: 18, accentColor: renk.lila }} />
+              <input type="checkbox" name={`p_${p}`} defaultChecked={k ? k.platformlar.includes(p) : VARSAYILAN_PLATFORMLAR.includes(p)} style={{ width: 18, height: 18, accentColor: renk.lila }} />
               {PLATFORM_ADI[p]}
             </label>
           ))}
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <button type="submit" style={kucukDugme}>{k ? "Kelimeleri kaydet" : "Ekle"}</button>
+          <button type="submit" style={kucukDugme}>{k ? "Kelimeleri ve siteleri kaydet" : "Ekle"}</button>
           {k && <span style={{ color: renk.soluk, fontSize: 13 }}>Tarama başına ~{kredi} kredi</span>}
         </div>
       </form>

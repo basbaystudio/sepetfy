@@ -3,7 +3,7 @@ import { bildirimAyarlari, taramaAyarlari } from "./ayarlar";
 import { sorgu } from "./db";
 import { epostaAnahtariVar, epostaGonder } from "./eposta";
 import { firsatKontrol, siteIndirimiDegerlendir, tekrarMi, type GunFiyat, type SiteIndirimDurumu } from "./fiyat";
-import { amazonGununFirsatlari, ara, ARAMA_KREDISI, PLATFORM_ADI, PLATFORMLAR, ReefHatasi, type BulunanUrun, type Platform } from "./reefapi";
+import { amazonGununFirsatlari, ara, ARAMA_KREDISI, PLATFORM_ADI, PLATFORMLAR, ReefHatasi, VARSAYILAN_PLATFORMLAR, type BulunanUrun, type Platform } from "./reefapi";
 
 export const bugunIstanbul = (t = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(t);
 
@@ -327,7 +327,8 @@ export async function taramaPlatformOzeti(taramaId: number, esik: number): Promi
      FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id WHERE f.tarama_id = $1 GROUP BY u.platform`,
     [taramaId, esik],
   );
-  return PLATFORMLAR.map((p) => {
+  // Ana üç site her zaman gösterilir; diğerleri yalnızca o taramada ürün geldiyse
+  return PLATFORMLAR.filter((p) => VARSAYILAN_PLATFORMLAR.includes(p) || satirlar.some((x) => x.platform === p)).map((p) => {
     const s = satirlar.find((x) => x.platform === p);
     return { platform: p, urun: Number(s?.urun ?? 0), eskiFiyatli: Number(s?.eski ?? 0), esikUstu: Number(s?.esik ?? 0) };
   });
