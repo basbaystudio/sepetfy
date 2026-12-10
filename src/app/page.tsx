@@ -6,7 +6,7 @@ import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@
 import { bugununFirsatlari, bugununPlatformOzeti, bugununSiteIndirimleri, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
 import type { SiteIndirimDurumu } from "@/lib/fiyat";
 import {
-  bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
+  bildirimKaydetAction, cikisAction, kategoriDurumAction, siteEsikAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
 } from "./actions";
 import { TaramaFormu } from "./TaramaFormu";
@@ -95,8 +95,20 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       </section>
 
       {/* ---------- Sitede indirimde ---------- */}
-      <section style={kart}>
+      <section style={kart} id="indirimler">
         <h2 style={baslik2}>🏷️ Sitede indirimde olanlar</h2>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+          <span style={{ fontSize: 14, color: renk.soluk }}>En az indirim:</span>
+          {[5, 10, 20, 30].map((y) => {
+            const secili = Math.round(tarama.siteIndirimEsigi * 100) === y;
+            return (
+              <form key={y} action={siteEsikAction}>
+                <input type="hidden" name="yuzde" value={y} />
+                <button type="submit" style={secili ? { ...dugme, padding: "7px 16px", fontSize: 14 } : kucukDugme}>%{y}</button>
+              </form>
+            );
+          })}
+        </div>
         <p style={aciklama}>
           Bugünkü taramada sitenin kendi üstü çizili fiyatına göre en az %{Math.round(tarama.siteIndirimEsigi * 100)} indirimli görünen ürünler.
           Bu indirimi site söylüyor; biz fiyat geçmişi biriktikçe doğruluyoruz (etiketlere bak).

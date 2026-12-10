@@ -157,3 +157,14 @@ export async function kaziyiciTestAction() {
   git(mesaj, tur);
 }
 
+
+/** "Sitede indirimde" listesi için hızlı eşik seçimi (%5, %10, %20, %30) */
+export async function siteEsikAction(form: FormData) {
+  await girisGerekli();
+  const yuzde = Number(form.get("yuzde"));
+  if (![5, 10, 20, 30].includes(yuzde)) git("Geçersiz indirim eşiği.", "hata");
+  const mevcut = await taramaAyarlari();
+  await ayarYaz("tarama_ayarlari", JSON.stringify({ ...mevcut, siteIndirimEsigi: yuzde / 100 }));
+  revalidatePath("/");
+  redirect("/?ok=" + encodeURIComponent(`Liste artık %${yuzde} ve üzeri indirimleri gösteriyor.`) + "#indirimler");
+}
