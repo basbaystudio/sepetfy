@@ -78,6 +78,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             background: c, opacity: 0.9, transform: `rotate(${i * 25}deg)`, display: "flex" }} />
         ))}
 
+        {/* Reklam etiketi: her zaman görünür, sol üst */}
+        <div style={{ display: "flex", position: "absolute", top: 36, left: 36, background: "#fff", color: MOR, borderRadius: 999,
+          padding: "8px 30px 12px", fontSize: 40, fontWeight: 900, lineHeight: 1.2, boxShadow: "0 8px 0 rgba(0,0,0,0.18)" }}>#reklam</div>
+
         {/* Üst: marka + bant (0–330) */}
         <div style={{ display: "flex", marginTop: 70, fontSize: 40, fontWeight: 900, letterSpacing: 10 }}>SEPETFY</div>
         <div style={{ display: "flex", marginTop: 22, background: SARI, color: MOR, fontSize: 92, fontWeight: 900, padding: "6px 48px 14px",

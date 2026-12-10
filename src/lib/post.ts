@@ -31,7 +31,7 @@ export const tl = (n: number) => new Intl.NumberFormat("tr-TR", { style: "curren
 
 /** Paylaşım açıklaması. Doğrulanmamış site indirimini "doğrulanmış" gibi göstermez. */
 export function postAciklamasi(v: PostVerisi): string {
-  const satirlar = [`🛍️ ${v.baslik}`, ""];
+  const satirlar = ["#reklam", "", `🛍️ ${v.baslik}`, ""];
   // Görseldeki ile aynı eski fiyat ve oran
   const eski = v.listeFiyati ?? v.dogrulanmis?.referans ?? null;
   if (eski && eski > v.fiyat) {
@@ -45,6 +45,6 @@ export function postAciklamasi(v: PostVerisi): string {
   if (v.dogrulanmis) satirlar.push("✅ Sepetfy fiyat geçmişine göre de gerçek bir düşüş");
   satirlar.push(`🏪 ${PLATFORM_ADI[v.platform]}`, `🔗 ${v.url}`, "",
     "Fiyat ve stok her an değişebilir; almadan önce ürün sayfasından kontrol edin.", "",
-    `#indirim #fırsat #sepetfy #${PLATFORM_ADI[v.platform].toLowerCase().replace(/\s+/g, "")}`);
+    `#reklam #indirim #fırsat #sepetfy #${PLATFORM_ADI[v.platform].toLowerCase().replace(/\s+/g, "")}`);
   return satirlar.join("\n");
 }
