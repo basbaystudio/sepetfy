@@ -139,6 +139,7 @@ export async function simdiTaraAction() {
   await ayarYaz("son_elle_tarama", String(Date.now()));
   const s = await taramaYap("panel");
   revalidatePath("/");
+  if (s.taramaId && s.tamam) redirect(`/tarama/${s.taramaId}?ok=${encodeURIComponent(s.mesaj.slice(0, 700))}`);
   git(s.mesaj, s.tamam ? "ok" : "hata");
 }
 
@@ -166,5 +167,7 @@ export async function siteEsikAction(form: FormData) {
   const mevcut = await taramaAyarlari();
   await ayarYaz("tarama_ayarlari", JSON.stringify({ ...mevcut, siteIndirimEsigi: yuzde / 100 }));
   revalidatePath("/");
-  redirect("/?ok=" + encodeURIComponent(`Liste artık %${yuzde} ve üzeri indirimleri gösteriyor.`) + "#indirimler");
+  const geri = String(form.get("geri") ?? "/");
+  const hedef = /^\/tarama\/\d+$/.test(geri) ? geri : "/";
+  redirect(`${hedef}?ok=` + encodeURIComponent(`Liste artık %${yuzde} ve üzeri indirimleri gösteriyor.`));
 }

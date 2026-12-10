@@ -3,37 +3,29 @@ import { sorgu } from "@/lib/db";
 import { epostaAnahtariVar } from "@/lib/eposta";
 import { girisGerekli } from "@/lib/oturum";
 import { ARAMA_KREDISI, kaziyiciAnahtariVar, PLATFORM_ADI, PLATFORMLAR } from "@/lib/reefapi";
-import { bugununFirsatlari, bugununPlatformOzeti, bugununSiteIndirimleri, isleriPlanla, kategoriler, type Kategori } from "@/lib/tarama";
-import type { SiteIndirimDurumu } from "@/lib/fiyat";
+import { isleriPlanla, kategoriler, taramaListesi, type Kategori } from "@/lib/tarama";
 import {
-  bildirimKaydetAction, cikisAction, kategoriDurumAction, siteEsikAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
+  bildirimKaydetAction, cikisAction, kategoriDurumAction, kategoriKaydetAction, kategoriSilAction, kaziyiciTestAction,
   simdiTaraAction, taramaAyarKaydetAction, testEpostasiAction,
 } from "./actions";
 import { TaramaFormu } from "./TaramaFormu";
 import { aciklama, baslik2, dugme, Durum, etiket, girdi, ikincilDugme, kart, kucukDugme, Mesaj, renk } from "./ui";
 
 export const dynamic = "force-dynamic";
+
+const katlanir: React.CSSProperties = { cursor: "pointer", color: "#4a3441" };
 export const maxDuration = 60; // "Şimdi tara" bu sayfanın sunucu işlevinde çalışır
 
-const tl = (n: number | string) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(Number(n));
 const zaman = (t: Date | string) => new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date(t));
 const TARAMA_ADI: Record<number, string> = { 0: "Kapalı (sadece “Şimdi tara”)", 1: "Günde 1 kez", 2: "Günde 2 kez", 3: "Günde 3 kez", 4: "Günde 4 kez", 6: "Günde 6 kez" };
-const SITE_DURUM: Record<SiteIndirimDurumu, { yazi: string; arka: string; renk: string }> = {
-  dogrulandi: { yazi: "✅ Doğrulandı", arka: "#e6f7ec", renk: "#2f7a4f" },
-  kucuk: { yazi: "🔸 Gerçek düşüş az", arka: "#fff4e0", renk: "#9a5b00" },
-  supheli: { yazi: "⚠️ Eski fiyat şişirilmiş olabilir", arka: "#fff0f1", renk: "#b4233f" },
-  dogrulanmadi: { yazi: "⏳ Henüz doğrulanmadı", arka: "#f3eef1", renk: "#8f7684" },
-};
 const DURUM_ADI: Record<string, string> = { tamam: "✅ Tamam", hata: "⚠️ Hata", calisiyor: "⏳ Çalışıyor", "yarida-kaldi": "⏸️ Yarıda kaldı" };
 
-type Tarama = { id: number; baslangic: Date; tetikleyen: string; durum: string; cagri_sayisi: number; harcanan_kredi: number; urun_sayisi: number; firsat_sayisi: number; notlar: string | null };
 
 export default async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; hata?: string }> }) {
   await girisGerekli();
   const { ok, hata } = await searchParams;
-  const [ayar, tarama, liste, firsatlar, taramalar, sayac, sonKrediHam] = await Promise.all([
-    bildirimAyarlari(), taramaAyarlari(), kategoriler(), bugununFirsatlari(),
-    sorgu<Tarama>("SELECT * FROM taramalar ORDER BY baslangic DESC LIMIT 8"),
+  const [ayar, tarama, liste, sayac, sonKrediHam] = await Promise.all([
+    bildirimAyarlari(), taramaAyarlari(), kategoriler(),
     sorgu<{ urun: string; fiyat: string; gun: string | null }>(
       `SELECT (SELECT count(*) FROM urunler) AS urun, (SELECT count(*) FROM fiyatlar) AS fiyat,
               (SELECT count(DISTINCT (zaman AT TIME ZONE 'Europe/Istanbul')::date) FROM fiyatlar) AS gun`),
@@ -43,10 +35,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
   const kaziyiciVar = kaziyiciAnahtariVar();
   const gonderenAdres = ayar.gonderen.match(/<([^>]+)>/)?.[1] ?? ayar.gonderen;
   const plan = isleriPlanla(liste, tarama.taramaKrediSiniri, tarama.amazonFirsatlari);
-  const [siteIndirimleri, platformOzeti] = await Promise.all([
-    bugununSiteIndirimleri(tarama.siteIndirimEsigi, tarama.enAzIndirim),
-    bugununPlatformOzeti(tarama.siteIndirimEsigi),
-  ]);
+  const taramalar = await taramaListesi(tarama.siteIndirimEsigi, 15);
   const sonKredi = sonKrediHam ? (JSON.parse(sonKrediHam) as { kalan: number | null; zaman: number }) : null;
   const veriGunu = Number(sayac[0]?.gun ?? 0);
   const aylikTahmin = plan.tahminiKredi * Math.max(tarama.gunlukTarama, 0) * 30;
@@ -94,97 +83,34 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         </ul>
       </section>
 
-      {/* ---------- Sitede indirimde ---------- */}
-      <section style={kart} id="indirimler">
-        <h2 style={baslik2}>🏷️ Sitede indirimde olanlar</h2>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
-          <span style={{ fontSize: 14, color: renk.soluk }}>En az indirim:</span>
-          {[5, 10, 20, 30].map((y) => {
-            const secili = Math.round(tarama.siteIndirimEsigi * 100) === y;
-            return (
-              <form key={y} action={siteEsikAction}>
-                <input type="hidden" name="yuzde" value={y} />
-                <button type="submit" style={secili ? { ...dugme, padding: "7px 16px", fontSize: 14 } : kucukDugme}>%{y}</button>
-              </form>
-            );
-          })}
-        </div>
-        <p style={aciklama}>
-          Bugünkü taramada sitenin kendi üstü çizili fiyatına göre en az %{Math.round(tarama.siteIndirimEsigi * 100)} indirimli görünen ürünler.
-          Bu indirimi site söylüyor; biz fiyat geçmişi biriktikçe doğruluyoruz (etiketlere bak).
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 14 }}>
-          {platformOzeti.map((o) => (
-            <div key={o.platform} style={{ background: renk.lilaAcik, borderRadius: 14, padding: "10px 12px", fontSize: 13, lineHeight: 1.5 }}>
-              <strong style={{ color: "#6d4fc2" }}>{PLATFORM_ADI[o.platform]}</strong>
-              <div>{o.urun} ürün geldi</div>
-              <div>{o.eskiFiyatli} tanesinde eski fiyat</div>
-              <div style={{ color: o.esikUstu ? renk.pembe : renk.soluk, fontWeight: o.esikUstu ? 700 : 400 }}>{o.esikUstu} tanesi %{Math.round(tarama.siteIndirimEsigi * 100)}+</div>
-            </div>
-          ))}
-        </div>
-        {siteIndirimleri.length === 0 ? (
-          <p style={{ ...aciklama, background: renk.lilaAcik, padding: 14, borderRadius: 14, margin: 0 }}>
-            Bugün henüz indirimli ürün yok. “Şimdi tara”ya basınca burada görünür.
-          </p>
-        ) : (
-          <ol style={{ paddingLeft: 20, margin: 0 }}>
-            {siteIndirimleri.map((f) => {
-              const d = SITE_DURUM[f.durum];
-              return (
-                <li key={f.urun_id} style={{ padding: "8px 0", borderBottom: `1px dashed ${renk.cizgi}` }}>
-                  <a href={f.url} target="_blank" rel="noopener noreferrer" style={{ color: renk.yazi, fontWeight: 600 }}>{f.baslik}</a>
-                  <div style={{ fontSize: 14, color: renk.soluk, marginTop: 4 }}>
-                    <span style={etiket}>{PLATFORM_ADI[f.platform]}</span>
-                    {f.kategori && <span style={{ ...etiket, background: renk.lilaAcik, color: "#6d4fc2" }}>{f.kategori}</span>}
-                    {f.amazon_firsati && <span style={{ ...etiket, background: "#fff4e0", color: "#9a5b00" }}>Günün Fırsatı</span>}
-                    <span style={{ ...etiket, background: d.arka, color: d.renk }}>{d.yazi}</span>
-                  </div>
-                  <div style={{ fontSize: 14, marginTop: 2 }}>
-                    <strong style={{ color: renk.pembe }}>{tl(f.fiyat)}</strong>{" "}
-                    <span style={{ textDecoration: "line-through", color: renk.soluk }}>{tl(f.liste_fiyati)}</span>{" "}
-                    · site indirimi %{Math.round(f.site_indirimi * 100)}
-                  </div>
-                  <a href={`/post/${f.urun_id}`} style={{ ...kucukDugme, display: "inline-block", marginTop: 6, textDecoration: "none" }}>🖼️ Post görseli</a>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
-
-      {/* ---------- Fırsatlar ---------- */}
+      {/* ---------- Taramalar ---------- */}
       <section style={kart}>
-        <h2 style={baslik2}>💝 Doğrulanmış fırsatlar</h2>
-        <p style={aciklama}>
-          Fırsat = bugünkü fiyat, ürünün <strong>son 30 gündeki kendi fiyatlarının</strong> ortasından en az %{Math.round(tarama.enAzIndirim * 100)} düşük
-          ve son 30 günün en düşüğü. Mağazanın üstü çizili fiyatına bakılmaz. Günde en iyi {tarama.gunlukPaylasim} tanesi paylaşılır.
-        </p>
-        {firsatlar.length === 0 ? (
-          <p style={{ ...aciklama, background: renk.lilaAcik, padding: 14, borderRadius: 14, margin: 0 }}>
-            {veriGunu < 7 ? "🌱 Henüz yeterli fiyat geçmişi yok. Birkaç gün tarama yaptıkça gerçek fırsatlar burada görünecek." : "Bugün henüz fırsat bulunmadı."}
-          </p>
-        ) : (
-          <ol style={{ paddingLeft: 20, margin: 0 }}>
-            {firsatlar.map((f, i) => (
-              <li key={f.id} style={{ padding: "8px 0", opacity: i < tarama.gunlukPaylasim || f.paylasildi ? 1 : 0.55 }}>
-                <a href={f.url} target="_blank" rel="noopener noreferrer" style={{ color: renk.yazi, fontWeight: 600 }}>{f.baslik}</a>
-                <div style={{ fontSize: 14, color: renk.soluk, marginTop: 2 }}>
-                  <span style={etiket}>{PLATFORM_ADI[f.platform]}</span>
-                  {f.kategori && <span style={{ ...etiket, background: renk.lilaAcik, color: "#6d4fc2" }}>{f.kategori}</span>}
-                  <strong style={{ color: renk.pembe }}>{tl(f.fiyat)}</strong> · 30 gün ortası {tl(f.referans_fiyat)} · %{Math.round(Number(f.indirim_orani) * 100)} düşük
-                  {f.paylasildi && " · 📧 paylaşıldı"}
+        <h2 style={baslik2}>📅 Taramalar</h2>
+        <p style={aciklama}>Bir taramaya dokun, o taramada bulunan indirimli ürünler ve fırsatlar açılsın.</p>
+        {taramalar.length === 0 ? <p style={{ ...aciklama, margin: 0 }}>Henüz tarama yapılmadı.</p> : (
+          <div style={{ display: "grid", gap: 10 }}>
+            {taramalar.map((t) => (
+              <a key={t.id} href={`/tarama/${t.id}`} style={{ display: "block", textDecoration: "none", color: renk.yazi,
+                background: renk.lilaAcik, border: "1px solid #ddd2ff", borderRadius: 16, padding: "12px 16px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
+                  <strong>📅 {zaman(t.baslangic)} taraması</strong>
+                  <span style={{ color: "#6d4fc2", fontWeight: 700, whiteSpace: "nowrap" }}>Ürünleri gör →</span>
                 </div>
-                <a href={`/post/${f.urun_id}`} style={{ ...kucukDugme, display: "inline-block", marginTop: 6, textDecoration: "none" }}>🖼️ Post görseli</a>
-              </li>
+                <div style={{ fontSize: 14, color: renk.soluk, marginTop: 4 }}>
+                  {DURUM_ADI[t.durum] ?? t.durum} · {t.tetikleyen === "panel" ? "elle" : "otomatik"} · {t.urun_sayisi} ürün ·{" "}
+                  <strong style={{ color: t.indirimli ? renk.pembe : renk.soluk }}>{t.indirimli} indirimli</strong>
+                  {t.firsat_sayisi ? ` · ${t.firsat_sayisi} doğrulanmış fırsat` : ""} · ~{t.harcanan_kredi} kredi
+                </div>
+              </a>
             ))}
-          </ol>
+          </div>
         )}
       </section>
 
       {/* ---------- Kategoriler ---------- */}
-      <section style={kart}>
-        <h2 style={baslik2}>🧺 Ürün türleri (kategoriler)</h2>
+      <details style={kart}>
+        <summary style={katlanir}><span style={{ fontSize: 19, fontWeight: 700 }}>🧺 Ürün türleri</span><span style={{ display: "block", fontSize: 13, color: renk.soluk, fontWeight: 400, margin: "2px 0 0 18px" }}>{liste.filter((k) => k.aktif).length ? `${liste.filter((k) => k.aktif).map((k) => k.ad).join(", ")} taranıyor` : "Taranan tür yok"}</span></summary>
+        <div style={{ marginTop: 14 }}>
         <p style={aciklama}>
           Hangi türlerin taranacağını sen seç. Her türe arama kelimeleri yaz (her satıra bir tane). Kredi: her kelime için
           Trendyol {ARAMA_KREDISI.trendyol}, Hepsiburada {ARAMA_KREDISI.hepsiburada}, Amazon {ARAMA_KREDISI.amazon} kredi.
@@ -194,11 +120,13 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           <summary style={{ cursor: "pointer", color: renk.pembe, fontWeight: 600 }}>➕ Yeni tür ekle</summary>
           <div style={{ marginTop: 12 }}><KategoriFormu /></div>
         </details>
-      </section>
+        </div>
+      </details>
 
       {/* ---------- Ayarlar ---------- */}
-      <section style={kart}>
-        <h2 style={baslik2}>⚙️ Tarama ayarları</h2>
+      <details style={kart}>
+        <summary style={katlanir}><span style={{ fontSize: 19, fontWeight: 700 }}>⚙️ Tarama ayarları</span><span style={{ display: "block", fontSize: 13, color: renk.soluk, fontWeight: 400, margin: "2px 0 0 18px" }}>{`${TARAMA_ADI[tarama.gunlukTarama]} · eşik %${Math.round(tarama.siteIndirimEsigi * 100)} · en fazla ${tarama.taramaKrediSiniri} kredi`}</span></summary>
+        <div style={{ marginTop: 14 }}>
         <form action={taramaAyarKaydetAction} style={{ display: "grid", gap: 14 }}>
           <Alan ad="gunlukTarama" baslik="Otomatik tarama sıklığı">
             <select id="gunlukTarama" name="gunlukTarama" defaultValue={tarama.gunlukTarama} style={girdi}>
@@ -227,27 +155,13 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           </label>
           <div><button type="submit" style={dugme}>Kaydet</button></div>
         </form>
-      </section>
-
-      {/* ---------- Son taramalar ---------- */}
-      <section style={kart}>
-        <h2 style={baslik2}>📒 Son taramalar</h2>
-        {taramalar.length === 0 ? <p style={{ ...aciklama, margin: 0 }}>Henüz tarama yapılmadı.</p> : (
-          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {taramalar.map((t) => (
-              <li key={t.id} style={{ padding: "8px 0", borderBottom: `1px dashed ${renk.cizgi}`, fontSize: 14 }}>
-                <strong>{zaman(t.baslangic)}</strong> · {t.tetikleyen === "panel" ? "elle" : "otomatik"} · {DURUM_ADI[t.durum] ?? t.durum}
-                <div style={{ color: renk.soluk }}>{t.cagri_sayisi} arama · ~{t.harcanan_kredi} kredi · {t.urun_sayisi} ürün · {t.firsat_sayisi} fırsat</div>
-                {t.notlar && <div style={{ color: "#b4233f", whiteSpace: "pre-wrap" }}>{t.notlar}</div>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </div>
+      </details>
 
       {/* ---------- E-posta ---------- */}
-      <section style={kart}>
-        <h2 style={baslik2}>💌 Bildirim e-postaları</h2>
+      <details style={kart}>
+        <summary style={katlanir}><span style={{ fontSize: 19, fontWeight: 700 }}>💌 Bildirim e-postaları</span><span style={{ display: "block", fontSize: 13, color: renk.soluk, fontWeight: 400, margin: "2px 0 0 18px" }}>{ayar.alicilar.length ? `${ayar.alicilar.length} alıcı` : "Alıcı yok"}</span></summary>
+        <div style={{ marginTop: 14 }}>
         <form action={bildirimKaydetAction}>
           <label htmlFor="alicilar" style={{ display: "block", marginBottom: 6 }}><strong>Bildirimler hangi e-postalara gelsin?</strong></label>
           <p style={aciklama}>Her satıra bir adres yaz (en fazla 10).</p>
@@ -265,7 +179,8 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           <Durum ad="E-posta anahtarı (Resend)" tamam={anahtarVar} aciklama={anahtarVar ? "Tanımlı (değeri gizli)" : "Tanımlı değil"} />
           <Durum ad="Alıcı" tamam={ayar.alicilar.length > 0} aciklama={ayar.alicilar.length ? `${ayar.alicilar.length} adres` : "Henüz eklenmedi"} />
         </ul>
-      </section>
+        </div>
+      </details>
     </main>
   );
 }

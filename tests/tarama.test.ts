@@ -92,8 +92,12 @@ describe.skipIf(!yerel)("tarama (yerel test veritabanı)", () => {
     const s = await m.taramaYap("panel");
     expect(s.tamam).toBe(true);
     expect(cagrilar).toEqual(expect.arrayContaining(["/amazon/v1/deals", "/trendyol/v1/search"]));
-    const liste = await m.bugununSiteIndirimleri(0.2, 0.15);
-    const bul = (b: string) => liste.find((x) => x.baslik === b)!;
+    const t = (await m.taramaListesi(0.2, 1))[0];
+    expect(t.indirimli).toBeGreaterThanOrEqual(3);
+    const liste = await m.taramaSiteIndirimleri(t, 0.2, 0.15);
+    const ozet = await m.taramaPlatformOzeti(t.id, 0.2);
+    expect(ozet.find((o) => o.platform === "amazon")).toMatchObject({ urun: 2, eskiFiyatli: 2, esikUstu: 2 });
+    const bul = (b: string) => liste.find((x: { baslik: string }) => x.baslik === b)!;
     expect(bul("TEST Amazon fırsatı")).toMatchObject({ site_indirimi: 0.4, amazon_firsati: true, durum: "dogrulanmadi" });
     expect(bul("TEST yüzde ile").liste_fiyati).toBe(1000);
     // Trendyol ürünü: site %67 indirim diyor (liste 210), kendi geçmişimize göre de 100 → 70: doğrulandı

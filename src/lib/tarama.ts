@@ -35,7 +35,7 @@ export function isleriPlanla(liste: Kategori[], krediSiniri: number, amazonFirsa
   return { secilen, atlanan: hepsi.length - secilen.length, tahminiKredi: kredi, tumKredi: hepsi.reduce((a, i) => a + ARAMA_KREDISI[i.platform], 0) };
 }
 
-export type TaramaSonucu = { tamam: boolean; mesaj: string };
+export type TaramaSonucu = { tamam: boolean; mesaj: string; taramaId?: number };
 
 const SURE_BUTCESI_MS = 45_000;
 
@@ -101,7 +101,7 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
     if (durdur) notlar.push(durdur);
 
     await ilerleme("Fiyatlar kaydediliyor ve fırsatlar hesaplanıyor…");
-    const urunIdleri = await kaydet([...bulunan.values()]);
+    const urunIdleri = await kaydet([...bulunan.values()], taramaId);
     firsatSayisi = await firsatlariBul(urunIdleri, ayar.enAzIndirim);
     if (ayar.firsatEpostasi) notlar.push(await firsatlariPaylas(ayar.gunlukPaylasim));
     await temizlik();
@@ -109,6 +109,7 @@ export async function taramaYap(tetikleyen: "panel" | "otomatik"): Promise<Taram
     const basarili = cagri > 0;
     await bitir(taramaId, basarili ? "tamam" : "hata", cagri, kredi, bulunan.size, firsatSayisi, notlar);
     return {
+      taramaId,
       tamam: basarili,
       mesaj: basarili
         ? `Tarama bitti: ${cagri} arama, ~${kredi} kredi, ${bulunan.size} ürün fiyatı kaydedildi, ${firsatSayisi} yeni fırsat.${notlar.length ? " Not: " + notlar.join(" ") : ""}`
@@ -129,7 +130,7 @@ async function bitir(id: number, durum: string, cagri: number, kredi: number, ur
 }
 
 /** Ürünleri ekler/günceller ve fiyatı geçmişe yazar; ürün kimliklerini döner */
-async function kaydet(urunler: (BulunanUrun & { kategoriId: number | null })[]): Promise<{ id: number; fiyat: number }[]> {
+async function kaydet(urunler: (BulunanUrun & { kategoriId: number | null })[], taramaId: number): Promise<{ id: number; fiyat: number }[]> {
   const sonuc: { id: number; fiyat: number }[] = [];
   for (const u of urunler) {
     const [{ id }] = await sorgu<{ id: number }>(
@@ -139,7 +140,7 @@ async function kaydet(urunler: (BulunanUrun & { kategoriId: number | null })[]):
        RETURNING id`,
       [u.platform, u.disId, u.baslik, u.marka, u.url, u.gorsel, u.kategoriId],
     );
-    await sorgu("INSERT INTO fiyatlar (urun_id, fiyat, liste_fiyati) VALUES ($1, $2, $3)", [id, u.fiyat, u.listeFiyati]);
+    await sorgu("INSERT INTO fiyatlar (urun_id, fiyat, liste_fiyati, tarama_id) VALUES ($1, $2, $3, $4)", [id, u.fiyat, u.listeFiyati, taramaId]);
     sonuc.push({ id: Number(id), fiyat: u.fiyat });
   }
   return sonuc;
@@ -258,57 +259,87 @@ export async function sonTaramaDurumu(): Promise<TaramaDurumu | null> {
   return t ?? null;
 }
 
+
 export type SiteIndirimi = {
   urun_id: number; baslik: string; platform: Platform; url: string; kategori: string | null; amazon_firsati: boolean;
   fiyat: number; liste_fiyati: number; site_indirimi: number; durum: SiteIndirimDurumu;
 };
 
-/** Bugün sitede indirimli görünen ürünler (sitenin kendi eski fiyatına göre), kendi geçmişimizle işaretlenmiş */
-export async function bugununSiteIndirimleri(esik: number, enAzIndirim: number, limit = 40): Promise<SiteIndirimi[]> {
-  const bugun = bugunIstanbul();
+export type TaramaOzet = {
+  id: number; baslangic: Date; tetikleyen: string; durum: string; cagri_sayisi: number; harcanan_kredi: number;
+  urun_sayisi: number; firsat_sayisi: number; notlar: string | null; indirimli: number;
+};
+
+/** Son taramalar ve her birinde eşiği geçen site indirimi sayısı */
+export async function taramaListesi(esik: number, limit = 20): Promise<TaramaOzet[]> {
+  return sorgu<TaramaOzet>(
+    `SELECT t.id, t.baslangic, t.tetikleyen, t.durum, t.cagri_sayisi, t.harcanan_kredi, t.urun_sayisi, t.firsat_sayisi, t.notlar,
+            (SELECT count(*)::int FROM fiyatlar f WHERE f.tarama_id = t.id AND f.liste_fiyati IS NOT NULL AND 1 - f.fiyat / f.liste_fiyati >= $1) AS indirimli
+     FROM taramalar t ORDER BY t.baslangic DESC LIMIT $2`,
+    [esik, limit],
+  );
+}
+
+export async function taramaBilgisi(id: number): Promise<TaramaOzet | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const [t] = await sorgu<TaramaOzet>(
+    `SELECT id, baslangic, tetikleyen, durum, cagri_sayisi, harcanan_kredi, urun_sayisi, firsat_sayisi, notlar, 0 AS indirimli
+     FROM taramalar WHERE id = $1`, [id]);
+  return t ?? null;
+}
+
+const taramaGunu = (t: { baslangic: Date }) => bugunIstanbul(new Date(t.baslangic));
+
+/** Bir taramada sitede indirimli görünen ürünler; kendi geçmişimizle işaretlenmiş, her siteden en fazla limit/3 */
+export async function taramaSiteIndirimleri(t: TaramaOzet, esik: number, enAzIndirim: number, limit = 45): Promise<SiteIndirimi[]> {
   const satirlar = await sorgu<{ urun_id: string; baslik: string; platform: Platform; url: string; kategori: string | null; fiyat: string; liste_fiyati: string }>(
     `SELECT DISTINCT ON (f.urun_id) f.urun_id, u.baslik, u.platform, u.url, k.ad AS kategori, f.fiyat, f.liste_fiyati
      FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id LEFT JOIN kategoriler k ON k.id = u.kategori_id
-     WHERE (f.zaman AT TIME ZONE 'Europe/Istanbul')::date = $1::date
+     WHERE f.tarama_id = $1 AND f.liste_fiyati IS NOT NULL
      ORDER BY f.urun_id, f.zaman DESC`,
-    [bugun],
+    [t.id],
   );
   const adaylar = satirlar
-    .filter((s) => s.liste_fiyati != null)
     .map((s) => ({ ...s, urun_id: Number(s.urun_id), fiyat: Number(s.fiyat), liste_fiyati: Number(s.liste_fiyati) }))
     .map((s) => ({ ...s, site_indirimi: 1 - s.fiyat / s.liste_fiyati }))
     .filter((s) => s.site_indirimi >= esik && s.site_indirimi < 0.95)
     .sort((a, b) => b.site_indirimi - a.site_indirimi)
-    // Tek bir site listeyi doldurmasın: her siteden en fazla limit/3 ürün
     .filter(((sayac: Record<string, number>) => (a: { platform: string }) =>
       (sayac[a.platform] = (sayac[a.platform] ?? 0) + 1) <= Math.ceil(limit / 3))({}))
     .slice(0, limit);
   if (!adaylar.length) return [];
+  const gun = taramaGunu(t);
   const gecmis = await gunlukGecmis(adaylar.map((a) => a.urun_id));
   return adaylar.map((a) => ({
     ...a,
     amazon_firsati: a.platform === "amazon" && !a.kategori,
-    durum: siteIndirimiDegerlendir(gecmis.get(a.urun_id) ?? [], bugun, a.fiyat, enAzIndirim),
+    durum: siteIndirimiDegerlendir(gecmis.get(a.urun_id) ?? [], gun, a.fiyat, enAzIndirim),
   }));
 }
 
 export type PlatformOzeti = { platform: Platform; urun: number; eskiFiyatli: number; esikUstu: number };
 
-/** Bugün her siteden kaç ürün geldi, kaçında sitenin eski fiyatı var, kaçı eşiği geçti (tanı amaçlı) */
-export async function bugununPlatformOzeti(esik: number): Promise<PlatformOzeti[]> {
+/** Bir taramada her siteden kaç ürün geldi, kaçında eski fiyat var, kaçı eşiği geçti */
+export async function taramaPlatformOzeti(taramaId: number, esik: number): Promise<PlatformOzeti[]> {
   const satirlar = await sorgu<{ platform: Platform; urun: string; eski: string; esik: string }>(
-    `WITH son AS (
-       SELECT DISTINCT ON (f.urun_id) u.platform, f.fiyat, f.liste_fiyati
-       FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id
-       WHERE (f.zaman AT TIME ZONE 'Europe/Istanbul')::date = $1::date
-       ORDER BY f.urun_id, f.zaman DESC)
-     SELECT platform, count(*) AS urun, count(liste_fiyati) AS eski,
-            count(*) FILTER (WHERE liste_fiyati IS NOT NULL AND 1 - fiyat / liste_fiyati >= $2) AS esik
-     FROM son GROUP BY platform`,
-    [bugunIstanbul(), esik],
+    `SELECT u.platform, count(*) AS urun, count(f.liste_fiyati) AS eski,
+            count(*) FILTER (WHERE f.liste_fiyati IS NOT NULL AND 1 - f.fiyat / f.liste_fiyati >= $2) AS esik
+     FROM fiyatlar f JOIN urunler u ON u.id = f.urun_id WHERE f.tarama_id = $1 GROUP BY u.platform`,
+    [taramaId, esik],
   );
   return PLATFORMLAR.map((p) => {
     const s = satirlar.find((x) => x.platform === p);
     return { platform: p, urun: Number(s?.urun ?? 0), eskiFiyatli: Number(s?.eski ?? 0), esikUstu: Number(s?.esik ?? 0) };
   });
+}
+
+/** Taramada fiyatı alınan ürünlerden o gün doğrulanmış fırsat olanlar */
+export async function taramaFirsatlari(t: TaramaOzet): Promise<FirsatSatiri[]> {
+  return sorgu<FirsatSatiri>(
+    `SELECT f.id, f.urun_id, u.baslik, u.platform, u.url, f.fiyat, f.referans_fiyat, f.indirim_orani, f.paylasildi, k.ad AS kategori
+     FROM firsatlar f JOIN urunler u ON u.id = f.urun_id LEFT JOIN kategoriler k ON k.id = u.kategori_id
+     WHERE f.gun = $2::date AND f.urun_id IN (SELECT urun_id FROM fiyatlar WHERE tarama_id = $1)
+     ORDER BY f.indirim_orani DESC LIMIT 100`,
+    [t.id, taramaGunu(t)],
+  );
 }
